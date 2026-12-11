@@ -145,6 +145,28 @@ class ForecastServiceTest {
   }
 
   @Test
+  void windowBoundaryAtMidnight() throws SQLException {
+    int p = fx.product("펜", 1_000, 100, 10, 3);
+    LocalDateTime windowStart = NOW.toLocalDate().minusDays(14).atStartOfDay();
+    fx.paid(customer, windowStart, p, 14, 1_000);
+    fx.paid(customer, windowStart.minusSeconds(1), p, 70, 1_000);
+    fx.paid(customer, NOW.toLocalDate().atStartOfDay().minusSeconds(1), p, 14, 1_000);
+
+    assertEquals(2.0, only().avgDailySales(), EPS, "14일 전 0시와 어제 23:59:59는 포함, 그 전은 제외");
+  }
+
+  @Test
+  void plannedIncomingIsSummed() throws SQLException {
+    int p = fx.product("펜", 1_000, 4, 10, 3);
+    fx.plannedStockIn(p, 3);
+    fx.plannedStockIn(p, 2);
+
+    StockForecast f = only();
+    assertEquals(5, f.incoming());
+    assertEquals(1, f.recommendedQty(), "max(0, 10−4−5)");
+  }
+
+  @Test
   void riskBoundaries() throws SQLException {
     int three = fx.product("3일", 1_000, 6, 0, 0);
     int seven = fx.product("7일", 1_000, 14, 0, 0);

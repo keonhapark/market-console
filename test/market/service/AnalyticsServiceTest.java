@@ -160,6 +160,93 @@ class AnalyticsServiceTest {
   }
 
   @Test
+  void kpiAverageOrderValueUsesTodayOnly() throws SQLException {
+    int p = fx.product("펜", 10_000, 100, 10, 3);
+    int cu = fx.customer("가상 고객");
+    fx.paid(cu, NOW.minusHours(2), p, 1, 10_000);
+    fx.paid(cu, NOW.minusHours(1), p, 3, 10_000);
+    fx.paid(cu, NOW.minusDays(1), p, 5, 10_000);
+
+    // 오늘 기준이면 40000 ÷ 2 = 20000, 이틀 치로 잘못 계산하면 90000 ÷ 3 = 30000
+    assertMoney("20000", service.kpi().averageOrderValue());
+  }
+
+  @Test
+  void rfmScoresColumnsIndependently() throws SQLException {
+    int p = fx.product("펜", 1_000, 10_000, 10, 3);
+    // 최근일수록 주문 수는 적고 금액은 크게 만들어 R·F·M 순위가 서로 다르게 합니다.
+    int[] ids = new int[5];
+    for (int i = 0; i < 5; i++) {
+      ids[i] = fx.customer("가상 고객 " + i);
+      LocalDateTime last = NOW.minusDays(5 - i);
+      fx.paid(ids[i], last, p, (i + 1) * 10, 1_000);
+      for (int n = 1; n < 5 - i; n++) {
+        fx.paid(ids[i], last.minusDays(n), p, 1, 1_000);
+      }
+    }
+
+    Map<Integer, CustomerSegment> byId =
+        tx.read(c -> dao.rfm(c, TODAY, SegmentService.WINDOW_DAYS)).stream()
+            .collect(Collectors.toMap(CustomerSegment::customerId, Function.identity()));
+    CustomerSegment newest = byId.get(ids[4]);
+    assertEquals(
+        List.of(5, 1, 5), List.of(newest.recency(), newest.frequency(), newest.monetary()));
+    CustomerSegment oldest = byId.get(ids[0]);
+    assertEquals(
+        List.of(1, 5, 1), List.of(oldest.recency(), oldest.frequency(), oldest.monetary()));
+  }
+
+  @Test
+  void rfmTiesGetSameScore() throws SQLException {
+    int p = fx.product("펜", 1_000, 10_000, 10, 3);
+    // 고객 10명 중 주문 수·금액이 같은 두 고객(3, 4번)이 NTILE 경계(2구간/3구간)에 걸리게 합니다.
+    int[] orders = {1, 2, 3, 5, 5, 6, 7, 8, 9, 10};
+    int[] ids = new int[orders.length];
+    for (int i = 0; i < orders.length; i++) {
+      ids[i] = fx.customer("가상 고객 " + i);
+      for (int n = 0; n < orders[i]; n++) {
+        fx.paid(ids[i], NOW.minusDays(1 + n).minusMinutes(i), p, 1, 1_000);
+      }
+    }
+
+    Map<Integer, CustomerSegment> byId =
+        tx.read(c -> dao.rfm(c, TODAY, SegmentService.WINDOW_DAYS)).stream()
+            .collect(Collectors.toMap(CustomerSegment::customerId, Function.identity()));
+    CustomerSegment a = byId.get(ids[3]);
+    CustomerSegment b = byId.get(ids[4]);
+    assertEquals(a.frequency(), b.frequency(), "주문 수가 같으면 F가 같아야 합니다");
+    assertEquals(a.monetary(), b.monetary(), "금액이 같으면 M이 같아야 합니다");
+    assertEquals(3, a.frequency(), "경계에 걸친 같은 값은 위 구간으로 맞춥니다");
+  }
+
+  @Test
+  void rfmWithFewerThanFiveCustomersTopsAtCount() throws SQLException {
+    int p = fx.product("펜", 1_000, 1_000, 10, 3);
+    int[] ids = new int[3];
+    for (int i = 0; i < 3; i++) {
+      ids[i] = fx.customer("가상 고객 " + i);
+      fx.paid(ids[i], NOW.minusDays(3 - i), p, i + 1, 1_000);
+    }
+
+    Map<Integer, CustomerSegment> byId =
+        tx.read(c -> dao.rfm(c, TODAY, SegmentService.WINDOW_DAYS)).stream()
+            .collect(Collectors.toMap(CustomerSegment::customerId, Function.identity()));
+    assertEquals(3, byId.get(ids[2]).recency(), "고객이 3명이면 NTILE(5)의 최고 점수는 3입니다");
+    assertEquals(1, byId.get(ids[0]).recency());
+  }
+
+  @Test
+  void rfmFirstOrderIgnoresCancelled() throws SQLException {
+    int p = fx.product("펜", 1_000, 1_000, 10, 3);
+    int cu = fx.customer("가상 고객");
+    fx.order(cu, NOW.minusDays(300), "CANCELLED", p, 1, 1_000);
+    fx.paid(cu, NOW.minusDays(10), p, 1, 1_000);
+
+    CustomerSegment s = tx.read(c -> dao.rfm(c, TODAY, SegmentService.WINDOW_DAYS)).get(0);
+    assertEquals(NOW.minusDays(10), s.firstOrderAt(), "취소된 더 오래된 주문은 첫 주문이 아닙니다");
+  }
+
+  @Test
   void kpiIgnoresTwoDaysAgoAndFuture() throws SQLException {
     int p = fx.product("펜", 1_000, 100, 10, 3);
     int cu = fx.customer("가상 고객");

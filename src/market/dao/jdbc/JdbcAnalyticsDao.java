@@ -70,8 +70,9 @@ public final class JdbcAnalyticsDao implements AnalyticsDao {
 
   /**
    * 기간 안 주문을 고객별로 모은 뒤 R·F·M을 각각 NTILE(5)로 1~5점으로 나눕니다. 오름차순으로 나누므로 마지막 주문이 가장 최근인 고객, 주문이 가장 많은
-   * 고객, 금액이 가장 큰 고객이 5점입니다. 같은 값이면 고객 id로 순서를 고정해 결과가 매번 같게 합니다. 첫 주문 시각은 기간과 상관없이 그 고객의 가장 이른
-   * 주문(취소 제외)이라 "신규" 판정(W3)에 씁니다.
+   * 고객, 금액이 가장 큰 고객이 높은 점수입니다. NTILE은 같은 값도 경계에서 다른 구간으로 나누므로, 값이 같은 고객끼리는 그중 가장 높은 구간(MAX)으로 맞춥니다.
+   * 그래서 주문 이력이 같은 두 고객이 id 때문에 다른 등급이 되지 않습니다. 고객이 5명보다 적으면 최고 점수는 고객 수입니다(NTILE 동작). 첫 주문 시각은 기간과
+   * 상관없이 그 고객의 가장 이른 주문(취소 제외)이라 "신규" 판정(W3)에 씁니다.
    */
   private static final String RFM_SQL =
       """
@@ -83,16 +84,23 @@ public final class JdbcAnalyticsDao implements AnalyticsDao {
         FROM orders o
         WHERE o.status <> 'CANCELLED' AND o.ordered_at >= ? AND o.ordered_at < ?
         GROUP BY o.customer_id
+      ),
+      tiles AS (
+        SELECT a.*,
+               NTILE(5) OVER (ORDER BY a.last_at, a.customer_id) AS r0,
+               NTILE(5) OVER (ORDER BY a.order_count, a.customer_id) AS f0,
+               NTILE(5) OVER (ORDER BY a.total_amount, a.customer_id) AS m0
+        FROM agg a
       )
-      SELECT a.customer_id, cu.name, a.order_count, a.total_amount, a.last_at,
+      SELECT t.customer_id, cu.name, t.order_count, t.total_amount, t.last_at,
              (SELECT MIN(f.ordered_at) FROM orders f
-               WHERE f.customer_id = a.customer_id AND f.status <> 'CANCELLED') AS first_at,
-             NTILE(5) OVER (ORDER BY a.last_at, a.customer_id) AS r,
-             NTILE(5) OVER (ORDER BY a.order_count, a.customer_id) AS f,
-             NTILE(5) OVER (ORDER BY a.total_amount, a.customer_id) AS m
-      FROM agg a
-      JOIN customers cu ON cu.id = a.customer_id
-      ORDER BY a.customer_id
+               WHERE f.customer_id = t.customer_id AND f.status <> 'CANCELLED') AS first_at,
+             MAX(t.r0) OVER (PARTITION BY t.last_at) AS r,
+             MAX(t.f0) OVER (PARTITION BY t.order_count) AS f,
+             MAX(t.m0) OVER (PARTITION BY t.total_amount) AS m
+      FROM tiles t
+      JOIN customers cu ON cu.id = t.customer_id
+      ORDER BY t.customer_id
       """;
 
   /** 기본 생성자입니다. 상태가 없어 하나를 여러 서비스가 함께 써도 됩니다. */
