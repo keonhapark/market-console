@@ -35,6 +35,7 @@ import market.ui.components.Align;
 import market.ui.components.Badge;
 import market.ui.components.Button;
 import market.ui.components.ButtonKind;
+import market.ui.components.Card;
 import market.ui.components.Column;
 import market.ui.components.ConfirmDialog;
 import market.ui.components.DataTable;
@@ -91,7 +92,9 @@ public final class ProductsPage implements Page {
   public ProductsPage(AppContext ctx) {
     this.ctx = ctx;
     this.table = buildTable();
-    this.body = new LoadPanel(table, this::reload);
+    Card tableCard = new Card();
+    tableCard.add(table, BorderLayout.CENTER);
+    this.body = new LoadPanel(tableCard, this::reload);
     this.reloader = new Reloader<>(this::loadTask, this::show, body::showError);
     filterDelay.setRepeats(false);
     view.setOpaque(false);

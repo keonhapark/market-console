@@ -117,6 +117,7 @@ public final class Theme {
     m.put("Button.default.background", ColorMath.hex(t.accent()));
     m.put("Button.default.foreground", ColorMath.hex(t.onAccent()));
     m.put("Label.disabledForeground", ColorMath.hex(t.textMuted()));
+    m.put("ScrollPane.arc", Integer.toString(t.radiusMd()));
     return m;
   }
 

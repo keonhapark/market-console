@@ -158,6 +158,7 @@ final class NewOrderDialog {
             });
 
     JPanel customer = new JPanel(new BorderLayout(0, 4));
+    customer.setOpaque(false);
     customer.add(customerSearch, BorderLayout.NORTH);
     JScrollPane listScroll = new JScrollPane(customerList);
     listScroll.setPreferredSize(new Dimension(520, 110));
@@ -172,6 +173,7 @@ final class NewOrderDialog {
       refreshLines();
     });
     JPanel picker = new JPanel(new BorderLayout(0, 4));
+    picker.setOpaque(false);
     picker.add(PageSupport.row(productBox, quantity, add, remove), BorderLayout.NORTH);
     picker.add(table, BorderLayout.CENTER);
     picker.add(total, BorderLayout.SOUTH);
