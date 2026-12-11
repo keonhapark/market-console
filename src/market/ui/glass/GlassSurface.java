@@ -50,6 +50,7 @@ public class GlassSurface extends JPanel {
   private final int radius;
   private transient GlassStyle style;
   private boolean shadow = true;
+  private boolean staticFill;
   private transient BufferedImage shadowImage;
   private transient Object shadowKey;
   private transient BufferedImage finishImage;
@@ -170,6 +171,10 @@ public class GlassSurface extends JPanel {
           RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
       double scale = Math.max(1, g.getTransform().getScaleX());
       double r = Math.min(radius, Math.min(w, h) / 2.0);
+      if (staticFill) {
+        paintStatic(g, p, w, h, r, scale);
+        return;
+      }
       if (GlassRenderer.isFrozen()) {
         paintFrozen(g, p, w, h, r, scale);
         return;
@@ -196,6 +201,26 @@ public class GlassSurface extends JPanel {
     } finally {
       g.dispose();
     }
+  }
+
+  /**
+   * 배경을 캡처하지 않고 반투명 판(그림자·광택·테두리 포함)으로만 그립니다. 스크롤처럼 뒤가 자주 바뀌는 곳에서 깜박임 없이 씁니다.
+   *
+   * @param on true이면 캡처·블러를 하지 않습니다
+   */
+  public void setStaticFill(boolean on) {
+    staticFill = on;
+    repaint();
+  }
+
+  private void paintStatic(Graphics2D g, int p, int w, int h, double r, double scale) {
+    if (shadow) {
+      blit(g, shadowImage(w, h, r, scale), 0, 0, getWidth(), getHeight(), scale);
+    }
+    Color base = GlassRenderer.fallbackColor(effectiveStyle());
+    g.setColor(new Color(base.getRed(), base.getGreen(), base.getBlue(), 232));
+    g.fill(new RoundRectangle2D.Double(p, p, w, h, r * 2, r * 2));
+    paintFinish(g, p, w, h, r);
   }
 
   /** 전환·사이드바 애니메이션 중에는 재계산 대신 마지막 유리 이미지(또는 반투명 단색)를 그립니다. */
