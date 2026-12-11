@@ -139,6 +139,25 @@ class StockInServiceTest {
   }
 
   @Test
+  void planRejectsDateOutOfDbRange() {
+    int p = f.product("텀블러", "1000.00", 5);
+    LocalDate far = LocalDate.of(10_000, 1, 1);
+    ValidationException e =
+        assertThrows(ValidationException.class, () -> f.stockIns.plan(p, 5, far, null));
+    assertEquals("expected", e.field());
+    assertEquals(0, f.count("stock_ins"));
+  }
+
+  @Test
+  void planAllRejectsLeadTimeBeyondDateRange() {
+    int p = f.productWithLeadTime("A", "1000.00", 0, 3_000_000);
+    ValidationException e =
+        assertThrows(ValidationException.class, () -> f.stockIns.planAll(List.of(forecast(p, 3))));
+    assertEquals("expected", e.field());
+    assertEquals(0, f.count("stock_ins"));
+  }
+
+  @Test
   void receiveMissingIsNotFound() {
     assertThrows(NotFoundException.class, () -> f.stockIns.receive(999));
   }

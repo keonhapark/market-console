@@ -32,6 +32,12 @@ public final class StockInServiceImpl implements StockInService {
   /** 입고 수량 상한(Inputs.parseQuantity와 같음). */
   static final int MAX_QUANTITY = 1_000_000;
 
+  /** DATE 열이 받는 가장 이른 날짜. */
+  static final LocalDate MIN_DATE = LocalDate.of(1000, 1, 1);
+
+  /** DATE 열이 받는 가장 늦은 날짜. */
+  static final LocalDate MAX_DATE = LocalDate.of(9999, 12, 31);
+
   /** stock_ins.memo 열 길이. */
   static final int MEMO_MAX = 200;
 
@@ -62,10 +68,11 @@ public final class StockInServiceImpl implements StockInService {
   @Override
   public StockIn plan(int productId, int qty, LocalDate expected, String memo) {
     checkQuantity(qty);
+    checkDate(expected);
     String cleanMemo = Inputs.optionalText("memo", memo, MEMO_MAX);
     StockIn planned =
         tx.write(c -> {
-          requireProduct(c, productId);
+          lockProducts(c, List.of(productId));
           int id = stockIns.insert(c, productId, qty, StockInStatus.PLANNED, expected, cleanMemo);
           return stockIns.findById(c, id).orElseThrow();
         });
@@ -125,15 +132,14 @@ public final class StockInServiceImpl implements StockInService {
     LocalDate today = clock.today();
     int count =
         tx.write(c -> {
+          // 존재 확인과 INSERT 사이에 상품이 지워지면 외래키 오류가 나므로 먼저 오름차순으로 잠급니다.
+          lockProducts(c, todo.stream().map(StockForecast::productId).distinct().toList());
           for (StockForecast f : todo) {
-            Product p = requireProduct(c, f.productId());
+            Product p = products.findById(c, f.productId()).orElseThrow();
+            LocalDate expected = today.plusDays(p.leadTimeDays());
+            checkDate(expected);
             stockIns.insert(
-                c,
-                p.id(),
-                f.recommendedQty(),
-                StockInStatus.PLANNED,
-                today.plusDays(p.leadTimeDays()),
-                PLAN_ALL_MEMO);
+                c, p.id(), f.recommendedQty(), StockInStatus.PLANNED, expected, PLAN_ALL_MEMO);
           }
           return todo.size();
         });
@@ -141,11 +147,21 @@ public final class StockInServiceImpl implements StockInService {
     return count;
   }
 
-  private Product requireProduct(Connection c, int productId) throws SQLException {
-    return products
-        .findById(c, productId)
-        .orElseThrow(
-            () -> new ValidationException("productId", "상품 #" + productId + "을(를) 찾을 수 없습니다"));
+  /** 상품을 product_id 오름차순으로 잠그고, 없는 상품이 있으면 입력 오류로 알립니다. ids는 오름차순이어야 합니다. */
+  private void lockProducts(Connection c, List<Integer> ids) throws SQLException {
+    Map<Integer, Integer> found = products.lockStocks(c, ids);
+    for (int id : ids) {
+      if (!found.containsKey(id)) {
+        throw new ValidationException("productId", "상품 #" + id + "을(를) 찾을 수 없습니다");
+      }
+    }
+  }
+
+  /** MySQL DATE 범위(1000-01-01~9999-12-31)를 벗어난 날짜는 DB 오류 전에 막습니다. */
+  private static void checkDate(LocalDate d) {
+    if (d != null && (d.isBefore(MIN_DATE) || d.isAfter(MAX_DATE))) {
+      throw new ValidationException("expected", "입고 예정일이 허용 범위를 벗어났습니다");
+    }
   }
 
   private static void checkQuantity(int qty) {
