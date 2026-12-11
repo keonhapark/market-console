@@ -102,7 +102,7 @@ d.showDialog(this).ifPresent(p -> { Toast.success(this, "상품을 추가했습�
 |---|---|
 | `record Column<T>(header, value, widthPct, Align align, ProductSort sortKeyOrNull, Function<T, JComponent> rendererOrNull)` | 열 정의입니다. 줄임 생성: `Column.text(...)`, `Column.number(...)`, `.sortable(key)`, `.rendered(fn)` |
 | `DataTable<T>(List<Column<T>> cols)` | `setRows`, `rows()`, `selected()`, `setEmptyState(EmptyState)`, `setLoading(boolean)`, `table()`. 창이 좁아 열 최소 폭(머리글이 잘리지 않는 폭)의 합보다 작아지면 가로로 스크롤됩니다 |
-| `setRowKey(Function<T, ?> key)` | 새로 고칠 때 같은 행을 알아보는 키입니다(보통 `Product::id`). `setRows`는 새 목록에도 있는 행의 선택을 유지하므로, 이벤트로 새로 고쳐도 선택과 일괄 작업 바가 남습니다. 정하지 않으면 행 객체의 `equals`를 씁니다 |
+| `setRowKey(Function<T, ?> key)` | 새로 고칠 때 같은 행을 알아보는 키입니다(보통 `Product::id`). `setRows`는 새 목록에도 있는 행의 선택을 유지하므로, 이벤트로 새로 고쳐도 선택과 일괄 작업 바가 남습니다. 정하지 않으면 행 객체의 `equals`를 쓰므로, 레코드 행은 재고처럼 값 하나만 바뀌어도 선택이 풀립니다. 표를 쓰는 화면은 모두 `setRowKey(X::id)`를 정합니다 |
 | `onSortRequested(BiConsumer<Object, Boolean>)` | 정렬 키가 있는 머리글을 누르면 (키, 오름차순 여부)로 불립니다. 같은 머리글을 다시 누르면 방향이 바뀝니다. 정렬은 서버가 하고 화면이 `setRows`를 다시 부릅니다 |
 | `onRowActivated(Consumer<T>)` | 행을 두 번 누르거나 Enter를 누르면 불립니다 |
 | 렌더러 칸의 툴팁 | 렌더러가 만든 컴포넌트(배지, `RunwayBar`)의 툴팁이 표 칸에서도 그대로 보입니다 |
