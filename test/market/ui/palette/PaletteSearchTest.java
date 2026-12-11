@@ -227,6 +227,12 @@ class PaletteSearchTest {
   // ---- 표 밖의 경계 사례 ----
 
   @Test
+  void commandsNeverTouchServices() {
+    assertTrue(titles(search.commands("테마")).contains("테마 전환"));
+    assertEquals(0, products.calls + customers.calls + orders.calls);
+  }
+
+  @Test
   void emptyQueryListsCommandsWithoutDb() {
     List<PaletteItem> items = search.search("   ");
     assertEquals(4, items.size());

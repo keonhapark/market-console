@@ -200,6 +200,36 @@ class AuthServiceTest {
   }
 
   @Test
+  void failuresExpireAfterQuietWindow() {
+    failTimes(4);
+    // 15분 넘게 실패가 없으면 이전 실패는 잊습니다(며칠 전 실패가 오늘 실패와 합쳐지지 않음).
+    clock.advanceSeconds(15 * 60 + 1);
+    failTimes(4);
+    assertEquals("admin", auth.login("admin", "correct-pw1".toCharArray()).username());
+  }
+
+  @Test
+  void failuresWithinWindowStillCount() {
+    failTimes(4);
+    clock.advanceSeconds(14 * 60);
+    AuthException e =
+        assertThrows(AuthException.class, () -> auth.login("admin", "wrong".toCharArray()));
+    assertEquals(30, e.lockedSeconds());
+  }
+
+  @Test
+  void staleRecordsArePruned() {
+    for (String u : new String[] {"ghost1", "ghost2", "ghost3"}) {
+      assertThrows(AuthException.class, () -> auth.login(u, "x".toCharArray()));
+    }
+    AuthServiceImpl impl = (AuthServiceImpl) auth;
+    assertEquals(3, impl.trackedUsernames());
+    clock.advanceSeconds(15 * 60 + 1);
+    assertThrows(AuthException.class, () -> auth.login("ghost4", "x".toCharArray()));
+    assertEquals(1, impl.trackedUsernames());
+  }
+
+  @Test
   void unknownUserIsAlsoLocked() {
     for (int i = 0; i < 5; i++) {
       assertThrows(AuthException.class, () -> auth.login("ghost", "x".toCharArray()));

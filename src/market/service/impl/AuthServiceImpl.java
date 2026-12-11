@@ -36,6 +36,9 @@ public final class AuthServiceImpl implements AuthService {
   /** 잠금 시간입니다. */
   static final Duration LOCK_DURATION = Duration.ofSeconds(30);
 
+  /** 마지막 실패 뒤 이 시간 동안 실패가 없으면 실패 기록을 잊습니다. 오래된 기록이 맵에 쌓이지 않게 정리할 때도 씁니다. */
+  static final Duration FAILURE_WINDOW = Duration.ofMinutes(15);
+
   private static final String GENERIC_FAILURE = "아이디 또는 비밀번호가 올바르지 않습니다";
   private static final int MAX_USERNAME = 50;
   private static final int MIN_PASSWORD = 8;
@@ -45,7 +48,14 @@ public final class AuthServiceImpl implements AuthService {
   /** 아이디별 연속 실패 기록입니다. lockedUntil이 null이면 잠기지 않은 상태입니다. */
   private static final class Attempts {
     int failures;
+    LocalDateTime lastFailure;
     LocalDateTime lockedUntil;
+
+    /** 잠겨 있지 않고 마지막 실패가 기억 기간보다 오래되었으면 true입니다. */
+    boolean isStale(LocalDateTime now) {
+      boolean unlocked = lockedUntil == null || !now.isBefore(lockedUntil);
+      return unlocked && lastFailure != null && now.isAfter(lastFailure.plus(FAILURE_WINDOW));
+    }
   }
 
   private final Tx tx;
@@ -196,14 +206,28 @@ public final class AuthServiceImpl implements AuthService {
   private AuthException recordFailure(String key) {
     LocalDateTime now = clock.now();
     synchronized (attempts) {
+      // 없는 아이디는 공격자가 마음대로 만들 수 있으므로, 실패할 때마다 오래된 기록을 지워 맵이 끝없이 커지지 않게 합니다.
+      attempts.values().removeIf(old -> old.isStale(now));
       Attempts a = attempts.computeIfAbsent(key, k -> new Attempts());
       a.failures++;
+      a.lastFailure = now;
       if (a.failures >= MAX_FAILURES) {
         a.failures = 0;
         a.lockedUntil = now.plus(LOCK_DURATION);
         return locked(LOCK_DURATION);
       }
       return new AuthException(GENERIC_FAILURE, 0);
+    }
+  }
+
+  /**
+   * 실패 기록을 들고 있는 아이디 수를 돌려줍니다. 기록 정리를 확인하는 테스트와 진단에 씁니다.
+   *
+   * @return 기록 중인 아이디 수
+   */
+  public int trackedUsernames() {
+    synchronized (attempts) {
+      return attempts.size();
     }
   }
 
