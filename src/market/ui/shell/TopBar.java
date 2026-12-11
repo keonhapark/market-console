@@ -87,6 +87,7 @@ final class TopBar extends GlassSurface {
   void setCommandVisible(boolean v) {
     command.setVisible(v);
     revalidate();
+    repaint();
   }
 
   void setLogout(Runnable action) {

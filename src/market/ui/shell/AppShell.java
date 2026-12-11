@@ -86,6 +86,7 @@ public final class AppShell {
     scroll.setBorder(BorderFactory.createEmptyBorder());
     scroll.setOpaque(false);
     scroll.getViewport().setOpaque(false);
+    scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
     scroll.getVerticalScrollBar().setUnitIncrement(24);
     content.setLayout(null);
     content.add(scroll);

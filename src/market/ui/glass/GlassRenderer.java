@@ -1,10 +1,12 @@
 package market.ui.glass;
 
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.Window;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
@@ -29,13 +31,15 @@ import market.ui.theme.Theme;
  */
 public final class GlassRenderer {
 
-  /** 블러·굴절 샘플링을 위해 유리 둘레로 더 캡처하는 여백(논리 px)입니다. */
-  private static final int MARGIN = 28;
+  /** 블러 샘플링을 위해 유리 둘레로 더 캡처하는 여백의 최솟값(논리 px)입니다. */
+  private static final int MIN_MARGIN = 4;
 
   /** 채도 보정 배율(×10)과 밝기 보정입니다. 유리 너머가 살짝 맑고 밝게 보이게 합니다. */
   private static final int SATURATION_X10 = 13;
 
   private static final int LIFT = 6;
+
+  private static volatile boolean frozen;
 
   private boolean dirty = true;
   private Object lastKey;
@@ -49,6 +53,31 @@ public final class GlassRenderer {
   /** 빈 렌더러를 만듭니다. */
   public GlassRenderer() {
     // 버퍼는 첫 render에서 크기에 맞춰 만듭니다.
+  }
+
+  /**
+   * 화면 전환이나 사이드바 애니메이션 동안 배경 캡처·블러·굴절 재계산을 멈춥니다. 멈춘 동안에는 마지막 유리 이미지(없으면 테마 틴트 반투명 단색)를 쓰고, 끄면 열린 창을
+   * 다시 그려 한 번만 다시 계산합니다.
+   *
+   * @param on 멈춤 여부
+   */
+  public static void setFrozen(boolean on) {
+    if (frozen == on) {
+      return;
+    }
+    frozen = on;
+    if (!on) {
+      for (Window w : Window.getWindows()) {
+        if (w.isShowing()) {
+          w.repaint();
+        }
+      }
+    }
+  }
+
+  /** 배경 재계산이 멈춰 있으면 true입니다. */
+  public static boolean isFrozen() {
+    return frozen;
   }
 
   /** 배경이 바뀌었음을 알립니다. 다음 render는 캐시를 쓰지 않고 다시 그립니다. */
@@ -68,15 +97,22 @@ public final class GlassRenderer {
    */
   public BufferedImage render(
       Backdrop b, Rectangle area, Shape shape, double scale, GlassStyle style) {
+    int w = (int) Math.ceil(area.width * scale);
+    int h = (int) Math.ceil(area.height * scale);
+    if (frozen) {
+      if (out != null && out.getWidth() == w && out.getHeight() == h) {
+        return out;
+      }
+      return fallback(shape, scale, style, w, h);
+    }
     Object key = new RenderKey(b, new Rectangle(area), shape, scale, style, Theme.isDark());
     if (!dirty && key.equals(lastKey) && out != null) {
       return out;
     }
     renders++;
-    int w = (int) Math.ceil(area.width * scale);
-    int h = (int) Math.ceil(area.height * scale);
-    ensureBuffers(area, scale, w, h);
-    int[] src = capture(b, area, scale);
+    int margin = marginFor(style);
+    ensureBuffers(area, scale, w, h, margin);
+    int[] src = capture(b, area, scale, margin);
     double half = scale / 2;
     int br = (int) Math.max(1, Math.round(style.blurRadius() * half));
     int cw = capture.getWidth();
@@ -87,7 +123,7 @@ public final class GlassRenderer {
     boostAll(src);
     int[] msk = maskPixels(shape, scale, w, h);
     int[] dst = ((DataBufferInt) out.getRaster().getDataBuffer()).getData();
-    Sampler s = new Sampler(src, cw, ch, MARGIN * half, w, h);
+    Sampler s = new Sampler(src, cw, ch, margin * half, w, h);
     if (style.refracts()) {
       double radius = shape instanceof RoundRectangle2D rr ? rr.getArcWidth() / 2 : 0;
       DisplacementMap map =
@@ -99,6 +135,42 @@ public final class GlassRenderer {
     lastKey = key;
     dirty = false;
     return out;
+  }
+
+  /** 멈춤 상태에서 바로 재사용할 수 있는 마지막 유리 이미지입니다. 없으면 null입니다. */
+  BufferedImage cachedImage() {
+    return out;
+  }
+
+  /** 멈춤 상태에서 캐시가 없을 때 쓸 테마 틴트 반투명 색입니다. */
+  static Color fallbackColor(GlassStyle style) {
+    Color tint = style.tint();
+    if (tint == null) {
+      return Theme.isDark() ? new Color(24, 28, 36, 185) : new Color(255, 255, 255, 185);
+    }
+    int alpha = Math.max(tint.getAlpha(), 165);
+    return new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), alpha);
+  }
+
+  private static BufferedImage fallback(Shape shape, double scale, GlassStyle style, int w, int h) {
+    BufferedImage img =
+        new BufferedImage(Math.max(1, w), Math.max(1, h), BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = img.createGraphics();
+    try {
+      g.setComposite(AlphaComposite.Src);
+      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+      g.scale(scale, scale);
+      g.setColor(fallbackColor(style));
+      g.fill(shape);
+    } finally {
+      g.dispose();
+    }
+    return img;
+  }
+
+  /** 두 번 적용하는 박스 블러 반경에 맞춰 필요한 여백(논리 px)만 계산합니다. */
+  private static int marginFor(GlassStyle style) {
+    return Math.max(MIN_MARGIN, (int) Math.ceil(style.blurRadius() * 2) + 2);
   }
 
   /** 테스트용: 실제로 다시 그린 횟수입니다. */
@@ -125,30 +197,30 @@ public final class GlassRenderer {
     }
   }
 
-  private void ensureBuffers(Rectangle area, double scale, int w, int h) {
+  private void ensureBuffers(Rectangle area, double scale, int w, int h, int margin) {
     if (out == null || out.getWidth() != w || out.getHeight() != h) {
       out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
     }
     double half = scale / 2;
-    int cw = (int) Math.ceil((area.width + 2 * MARGIN) * half);
-    int ch = (int) Math.ceil((area.height + 2 * MARGIN) * half);
+    int cw = (int) Math.ceil((area.width + 2 * margin) * half);
+    int ch = (int) Math.ceil((area.height + 2 * margin) * half);
     if (capture == null || capture.getWidth() != cw || capture.getHeight() != ch) {
       capture = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_RGB);
       tmp = new int[cw * ch];
     }
   }
 
-  /** 유리 아래(여백 포함)를 절반 해상도로 캡처합니다. */
-  private int[] capture(Backdrop b, Rectangle area, double scale) {
+  /** 유리 아래(블러 여백 포함)를 절반 해상도로 캡처합니다. */
+  private int[] capture(Backdrop b, Rectangle area, double scale, int margin) {
     Graphics2D g = capture.createGraphics();
     try {
       g.setColor(Theme.tokens().bg());
       g.fillRect(0, 0, capture.getWidth(), capture.getHeight());
       g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
       g.scale(scale / 2, scale / 2);
-      g.translate(-(area.x - MARGIN), -(area.y - MARGIN));
+      g.translate(-(area.x - margin), -(area.y - margin));
       Rectangle grown = new Rectangle(area);
-      grown.grow(MARGIN, MARGIN);
+      grown.grow(margin, margin);
       g.clip(grown);
       b.paintBackdrop(g, grown);
     } finally {

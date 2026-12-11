@@ -2,6 +2,7 @@ package market.ui.glass;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +11,8 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /** 유리 렌더러의 블러, 굴절, 캐시, 줄인 효과, 속도를 검사합니다. */
@@ -121,6 +124,91 @@ class GlassRendererTest {
     assertArrayEquals(pixels(blurOnly), pixels(reduced));
     // 같은 값으로 reduced만 끄면 결과가 달라야 위 비교가 의미가 있습니다.
     assertTrue(!java.util.Arrays.equals(pixels(blurOnly), pixels(bent)));
+  }
+
+  @AfterEach
+  void resetFrozen() {
+    GlassRenderer.setFrozen(false);
+  }
+
+  @Test
+  void frozenReusesCachedImageWithoutRecomputing() {
+    AtomicInteger calls = new AtomicInteger();
+    Color[] fill = {Color.RED};
+    Backdrop counting =
+        (g, area) -> {
+          calls.incrementAndGet();
+          g.setColor(fill[0]);
+          g.fill(area);
+        };
+    GlassRenderer r = new GlassRenderer();
+    BufferedImage first = r.render(counting, AREA, SHAPE, 2, GlassStyle.BAR);
+    int beforeRgb = first.getRGB(AREA.width, 40);
+    assertEquals(1, calls.get());
+    assertEquals(1, r.renderCount());
+
+    r.invalidate();
+    fill[0] = Color.BLUE;
+    GlassRenderer.setFrozen(true);
+    assertTrue(GlassRenderer.isFrozen());
+    BufferedImage duringFreeze = r.render(counting, AREA, SHAPE, 2, GlassStyle.BAR);
+    assertSame(first, duringFreeze, "고정 중에는 마지막 유리 이미지를 그대로 돌려줍니다");
+    assertEquals(1, calls.get(), "고정 중에는 배경을 다시 캡처하지 않습니다");
+    assertEquals(1, r.renderCount());
+
+    GlassRenderer.setFrozen(false);
+    assertFalse(GlassRenderer.isFrozen());
+    BufferedImage after = r.render(counting, AREA, SHAPE, 2, GlassStyle.BAR);
+    assertEquals(2, calls.get(), "고정이 풀린 뒤 한 번만 다시 캡처합니다");
+    assertEquals(2, r.renderCount());
+    assertTrue(after.getRGB(AREA.width, 40) != beforeRgb);
+  }
+
+  @Test
+  void frozenWithoutCacheReturnsTintedFallbackWithoutBackdrop() {
+    AtomicInteger calls = new AtomicInteger();
+    Backdrop counting =
+        (g, area) -> {
+          calls.incrementAndGet();
+          g.setColor(Color.GREEN);
+          g.fill(area);
+        };
+    GlassRenderer r = new GlassRenderer();
+    GlassRenderer.setFrozen(true);
+    BufferedImage fallback = r.render(counting, AREA, SHAPE, 2, GlassStyle.BAR);
+    assertEquals(0, calls.get(), "캐시가 없어도 고정 중에는 배경을 캡처하지 않습니다");
+    assertEquals(0, r.renderCount());
+    assertEquals(AREA.width * 2, fallback.getWidth());
+    assertEquals(AREA.height * 2, fallback.getHeight());
+    // 안쪽은 반투명 단색, 바깥 모서리는 투명입니다.
+    int centerAlpha = (fallback.getRGB(AREA.width, AREA.height) >>> 24) & 0xff;
+    assertTrue(centerAlpha > 0 && centerAlpha < 255, "반투명 알파: " + centerAlpha);
+    assertEquals(0, (fallback.getRGB(0, 0) >>> 24) & 0xff);
+
+    GlassRenderer.setFrozen(false);
+    r.render(counting, AREA, SHAPE, 2, GlassStyle.BAR);
+    assertEquals(1, calls.get());
+    assertEquals(1, r.renderCount());
+  }
+
+  @Test
+  void captureOnlyTouchesBarAreaPlusBlurMargin() {
+    Rectangle bar = new Rectangle(16, 16, 1168, 56);
+    RoundRectangle2D barShape = new RoundRectangle2D.Double(0, 0, 1168, 56, 32, 32);
+    Rectangle[] captured = new Rectangle[1];
+    Rectangle[] clipped = new Rectangle[1];
+    Backdrop spy =
+        (g, area) -> {
+          captured[0] = new Rectangle(area);
+          clipped[0] = g.getClipBounds();
+          g.setColor(Color.WHITE);
+          g.fill(area);
+        };
+    new GlassRenderer().render(spy, bar, barShape, 2, GlassStyle.BAR);
+    // BAR(blurRadius=6) 기준 여백은 14px 이하(전체 창 높이 900px 대비 아주 작음)입니다.
+    assertTrue(captured[0].height <= bar.height + 32, "캡처 높이: " + captured[0].height);
+    assertTrue(captured[0].width <= bar.width + 32, "캡처 너비: " + captured[0].width);
+    assertTrue(clipped[0].height <= bar.height + 32, "클립 높이: " + clipped[0].height);
   }
 
   @Test
