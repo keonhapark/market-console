@@ -59,6 +59,7 @@ class GlassSurfaceTest {
             g.fill(area);
           };
       GlassSurface bar = new GlassSurface(spy, GlassStyle.BAR, 16);
+      bar.setStaticFill(false);
       bar.setBounds(0, 0, 400, 88);
 
       BufferedImage img = new BufferedImage(400, 88, BufferedImage.TYPE_INT_ARGB);

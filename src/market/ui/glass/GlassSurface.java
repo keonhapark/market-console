@@ -50,7 +50,8 @@ public class GlassSurface extends JPanel {
   private final int radius;
   private transient GlassStyle style;
   private boolean shadow = true;
-  private boolean staticFill;
+  // 배경 캡처는 화면 일부를 어긋나게 다시 그리는 문제가 있어 기본은 반투명 판으로 그립니다.
+  private boolean staticFill = true;
   private transient BufferedImage shadowImage;
   private transient Object shadowKey;
   private transient BufferedImage finishImage;
