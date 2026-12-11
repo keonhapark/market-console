@@ -23,3 +23,12 @@
 - AI가 작성한 부분: `Router.navigate`의 view 예외 처리와 실패 안내 화면(다시 시도 단추), `Router.currentFailed()`, 같은 id 재시도, `RouterTest.viewOrOnShowFailureCanBeRetriedWithSameId`
 - 발생한 에러와 해결: 앞선 수정은 `onShow`·`onHide`만 감싸고 `next.view()`는 감싸지 않아, view가 던지면 `current`만 바뀐 채 리스너·애니메이션이 건너뛰어지고 같은 메뉴를 다시 눌러도 `next == current`로 무시됨 → view를 감싸 안내 화면으로 대신하고, 리스너 통지와 전환 애니메이션은 finally에서 실행하며, 실패한 화면은 같은 id로 다시 열 수 있게 함
 - 직접 판단하거나 고친 부분: 재시도할 때는 이미 내려간 이전 화면이 없으므로 `onHide`를 부르지 않음. 성공한 화면을 같은 id로 다시 부르면 지금처럼 아무것도 하지 않음
+
+## 2026-12-11 디자인 세션 D5 추가 요청: 화면 간 이동과 공용 금액 표기 (#11)
+- 프롬프트(요지): W1이 쓸 화면 간 이동 API(`Navigator.navigate(id)`, `navigate(id, arg)`, `Page.onArgument`)와, 금액 표기를 공용 포맷터 하나(`market.ui.Formats.won`, 반올림 없음·소수는 있을 때만)로 모아 차트도 같은 규칙을 쓰게 해 달라는 코디네이터 요청. 이어서 소수가 있으면 둘째 자리까지(12000.5 → ₩12,000.50, 정수면 ₩12,000) 쓰라는 추가 요청
+- AI가 작성한 부분: `market.ui.Formats`(won(BigDecimal), won(double), amount), `market.ui.shell.Navigator`, `Page.onArgument`, `Router`·`AppShell`의 `navigate(id, arg)`, `DataTable`·`MoneyField`·`ChartSupport.money`를 `Formats`로 바꿈, `FormatsTest` 3개, `NavigatorTest` 2개, `docs/ui-components.md`의 금액 표기·화면 간 이동 절
+- 발생한 에러와 해결: 테스트의 `CountDownLatch shown`이 `FakePage`의 `shown` 필드에 가려 컴파일 오류 → 이름을 바꿈
+- 직접 판단하거나 고친 부분:
+  - 인자는 `onShow`보다 먼저 전달해 받는 화면이 `onShow`의 불러오기에서 바로 쓸 수 있게 함. 이미 보이는 화면이면 `onArgument`만 부르고, 다시 불러올지는 받는 화면이 정함
+  - 차트 값은 double이라 `0.1 + 0.2`처럼 부동소수 오차가 생기므로, `won(double)`은 DB 정밀도인 원 아래 둘째 자리까지만 보고 나머지는 BigDecimal과 같은 규칙을 따름
+  - 차트 축의 짧은 표기(`1.2만`)는 칸이 좁아 공용 규칙에서 뺌

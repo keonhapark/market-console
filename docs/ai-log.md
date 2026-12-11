@@ -153,6 +153,23 @@
   - 다시 만들기 중간 실패 시 롤백을 확인하는 테스트가 없음 → 트리거로 일부러 실패시켜 전후 행 수가 같은지 확인
   - 결제 완료·배송 중 주문이 너무 적고 신규 고객 등급이 3명뿐 → 최근 구간 상태 비율 조정, 신규 유형 고객은 1건만 주문
 
+## 2026-12-11 21:10 기능 워커 W2 1단계 백엔드 (#13)
+- 프롬프트(요지): 계획 Task W2의 Step 1~4(입력 사례 표 테스트 작성 → 실패 확인 → 주문·입고·판매 이력 DAO와 서비스, 주문 시뮬레이터 구현 → 통과 확인). Review Focus 5(시뮬레이터 실행 중 수정·삭제·종료) 테스트를 핵심으로 하고, 재고 복구와 일괄 발주는 product_id 오름차순으로 처리하기
+- AI가 작성한 부분: `JdbcOrderDao`, `JdbcStockInDao`, `JdbcSalesDao`, `OrderServiceImpl`, `StockInServiceImpl`, `SalesServiceImpl`, `SimulatorServiceImpl`, 테스트 54개(`OrderServiceTest` 23, `StockInServiceTest` 14, `SalesServiceTest` 7, `SimulatorServiceTest` 10), 테스트 지원 클래스(`test/market/testsupport/`)
+- 발생한 에러와 해결:
+  - 상품·고객 DAO 구현(W1·W3)이 아직 없어 테스트와 시뮬레이터를 조립할 수 없음 → 코디네이터에게 물어, 계약 인터페이스를 그대로 구현한 최소 DAO를 `test/market/testsupport/`에만 두기로 함. 상품 삭제 경쟁 테스트는 ProductService.delete 대신 같은 절차(Tx 안에서 isReferenced 확인 후 delete)를 테스트에서 실행
+  - 테스트를 먼저 쓰고 빌드해 컴파일 실패(18개 오류)를 확인한 뒤 구현함
+  - PMD `ReplaceJavaUtilDate` 위반 → 시각을 `java.sql.Timestamp` 대신 `LocalDateTime`으로 주고받음. 이렇게 하면 JVM 시간대가 UTC인 CI에서도 저장 값이 바뀌지 않아 `TZ=UTC`로도 테스트를 돌려 확인함
+  - 같은 주문을 두 스레드가 동시에 취소하면 둘 다 "결제 완료"를 읽고 재고를 두 번 되돌릴 수 있음 → 쓰기 트랜잭션 안의 `findById`가 주문 행을 `FOR UPDATE OF o`로 잠그게 하고 동시 취소 테스트를 추가
+- 직접 판단하거나 고친 부분:
+  - 주문 처리에서 재고를 먼저 잠근 뒤 고객·상품을 읽음. 일반 SELECT가 잠금 이후의 최신 값을 보게 하려는 순서임
+  - 시각은 초 단위로 잘라 저장(DATETIME이 소수 초를 반올림해 23:59:59.7이 다음 날이 되는 것을 막음)
+  - 계약의 `StockInDao.insert`에 시각 인자가 없어 `JdbcStockInDao`가 생성자로 `Clock`을 받아 created_at을 채움
+  - 시뮬레이터는 실행마다 스케줄러를 따로 두고, 정지 시 대기 중인 예약은 버리고 처리 중인 한 건만 끝까지 마치게 한 뒤 최대 1.5초 기다림. 리스너 안에서 stop()을 불러도 자기 스레드를 기다리지 않음
+- 독립 검토(Database Optimizer) 결과 반영: 차단 0건. 권고 가운데 두 가지를 고침
+  - 입고 등록·일괄 발주가 상품을 잠그지 않고 존재만 확인해, 그사이 상품이 지워지면 외래키 오류(1452)가 사용자에게 갈 수 있음 → 등록 전에 `lockStocks`로 product_id 오름차순 잠금 후 확인
+  - 입고 예정일이 MySQL DATE 범위를 넘으면 SQL 오류가 남 → `ValidationException("expected")`로 막고 테스트 2개 추가
+
 ## 2026-12-11 기능 워커 W1 1단계(백엔드) (#12)
 - 프롬프트(요지): 계획 Task W1의 Step 1~4대로 상품·카테고리·통계 DAO와 서비스, 기존 메뉴 1~4를 유지하는 콘솔을 테스트부터 작성하고 AppContext에 연결하기. 재고 덮어쓰기 금지 규칙을 따르기
 - AI가 작성한 부분: `JdbcProductDao`, `JdbcCategoryDao`, `ProductServiceImpl`, `CategoryServiceImpl`, `StatsServiceImpl`, `ConsoleApp`, AppContext의 W1 세 줄, 테스트 59개(입력 사례 표 24개와 경계 사례)
@@ -209,3 +226,20 @@
   - 음수 재고를 만들려 해도 `chk_products_nonneg` CHECK 제약이 막음 → 테스트 안에서만 `ALTER CHECK … NOT ENFORCED`로 끄고 검사기가 음수를 잡는지 확인함
   - 로컬에서 여러 세션이 같은 `shop_db_test`를 동시에 지우고 만들어, 다른 세션의 DB 테스트가 "Unknown database"나 "database exists"로 실패함 → PR 코드와 무관한 환경 경합으로 판단하고 DB 테스트를 다시 돌리거나 `MARKET_SKIP_DB_TESTS=1`로 구분해 확인함
 - 직접 판단하거나 고친 부분: 계획의 "현재 재고 = 기준 재고 + Σ 입고 확정 − Σ 취소 안 된 주문 수량"을, 상품별 역산 기준 재고(재고 − Σ 입고 확정 + Σ 취소 안 된 주문 수량)가 스냅숏 때와 같은지로 검사하도록 바꿈. 이렇게 하면 스냅숏에 이미 있던 주문·입고를 따로 빼지 않아도 됨. 스냅숏 뒤에 추가된 상품은 기준 재고가 없으므로 장부 검사에서 뺌
+
+## 2026-12-11 기능 워커 W4 1단계 백엔드 (#15)
+- 프롬프트(요지): 계획 Task W4의 Step 1~4(테스트 → 실패 확인 → DAO·서비스 구현 → 통과 확인, AppContext 연결). W3가 쓰는 `rfm`, `avgDailySales`, `plannedIncoming`을 먼저 끝내 PR로 올리기
+- AI가 작성한 부분: `JdbcAnalyticsDao`, `AnalyticsServiceImpl`, `ForecastServiceImpl`, `CardPriority`, AppContext의 W4 두 줄, 테스트 3개 클래스(26개)와 테스트 도우미 `SalesFixture`, `ProductSearchOnlyDao`
+- 발생한 에러와 해결:
+  - `CardPriority`의 정적 메서드 이름을 `score`로 지었더니 레코드 접근자 `score()`와 겹쳐 `CardPriority::score` 메서드 참조가 모호하다는 컴파일 오류가 남 → 정적 메서드를 `scores`로 바꿈
+  - PMD `CheckResultSet`이 집계 쿼리의 `rs.next()` 반환값을 버린다고 지적함 → 행이 없으면 `SQLException`을 던지는 `requireRow`로 바꿈
+  - 처음에 시각을 `Timestamp.valueOf`로 넘겼는데, 접속 URL이 세션 시간대를 `+09:00`으로 고정하므로 JVM 기본 시간대가 UTC인 CI에서는 9시간 밀릴 수 있음 → `LocalDateTime`을 `setObject`/`getObject`로 그대로 주고받음
+- 직접 판단하거나 고친 부분:
+  - 일평균 판매량은 인터페이스 설명대로 "오늘 이전 14일"(어제까지의 완결된 날)로 계산하고 오늘 판매는 넣지 않음
+  - 평균 객단가는 오늘 주문 기준, 품절 임박 수는 `stock < safety_stock`인 상품 수
+  - `rfm`의 첫 주문 시각은 180일 기간과 상관없이 고객의 가장 이른 주문(취소 제외)으로 둠. 기간 안 첫 주문으로 두면 오래된 고객이 W3의 "신규"로 잘못 분류될 수 있어서
+  - 추천 수량의 올림은 `1/14 × 14`가 1을 살짝 넘는 부동소수 오차로 1이 커지지 않도록 아주 작은 값을 빼고 올림
+  - W1의 `JdbcProductDao`가 아직 없어 예측 테스트는 테스트 전용 최소 `ProductDao`를 쓰고, AppContext의 상품 DAO는 W1이 넣을 때까지 자리표시자로 둠
+- 독립 검토 결과 반영:
+  - DB 검토 에이전트: `NTILE(5)`가 주문 수·금액이 같은 고객도 id 순서에 따라 경계 양쪽으로 나눠, 이력이 같은 두 고객이 다른 등급이 될 수 있음(시드 데이터에서 실제로 확인됨) → NTILE 뒤에 `MAX(…) OVER (PARTITION BY 값)`으로 같은 값끼리 위 구간 점수로 맞춤. 고치기 전 코드에서 실패하는 `rfmTiesGetSameScore` 추가
+  - 테스트 분석 에이전트: 계획 표의 숫자로는 평균 객단가를 오늘 기준으로 내든 이틀 치로 내든 같은 20000이 나와 구분되지 않고, `rfmUsesNtile`은 R·F·M 순위가 같아 열을 바꿔 써도 통과함 → 두 경우를 가르는 테스트(`kpiAverageOrderValueUsesTodayOnly`, `rfmScoresColumnsIndependently`)를 추가. 일평균 기간의 0시 경계, 입고 예정 여러 건 합산, 첫 주문에서 취소 제외, 고객 5명 미만일 때 NTILE 상한도 테스트로 고정
