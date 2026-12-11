@@ -46,7 +46,12 @@ public final class SeedLoader {
     });
   }
 
-  /** 주문·주문 상세·입고·고객과 가상 상품·카테고리를 지우고 가상 데이터를 다시 넣습니다. 사용자가 직접 넣은 상품과 그 상품이 쓰는 카테고리는 남깁니다. */
+  /**
+   * 주문·주문 상세·입고·고객과 가상 상품·카테고리를 지우고 가상 데이터를 다시 넣습니다. 사용자가 직접 넣은 상품과 그 상품이 쓰는 카테고리는 남깁니다. 가상 상품은 이름과
+   * 설명이 모두 카탈로그와 같은 상품입니다.
+   *
+   * <p>호출 전에 주문 시뮬레이터를 멈춰야 합니다. 도는 중이면 시뮬레이터가 들고 있는 상품·고객 ID가 사라집니다.
+   */
   public void reseed() {
     tx.write(c -> {
       try (Statement s = c.createStatement()) {
@@ -55,8 +60,7 @@ public final class SeedLoader {
         s.executeUpdate("DELETE FROM stock_ins");
         s.executeUpdate("DELETE FROM customers");
       }
-      List<String> names = SeedCatalog.ITEMS.stream().map(SeedCatalog.Item::name).toList();
-      deleteByName(c, "DELETE FROM products WHERE name IN (%s)", names);
+      deleteSeedProducts(c);
       deleteByName(
           c,
           "DELETE FROM categories WHERE name IN (%s) AND id NOT IN"
@@ -65,6 +69,19 @@ public final class SeedLoader {
       runScript(c);
       return null;
     });
+  }
+
+  /** 이름만 같은 사용자 상품을 지우지 않도록 이름과 설명이 모두 같은 행만 지웁니다. */
+  private static void deleteSeedProducts(Connection c) throws SQLException {
+    try (PreparedStatement ps =
+        c.prepareStatement("DELETE FROM products WHERE name = ? AND description = ?")) {
+      for (SeedCatalog.Item it : SeedCatalog.ITEMS) {
+        ps.setString(1, it.name());
+        ps.setString(2, it.description());
+        ps.addBatch();
+      }
+      ps.executeBatch();
+    }
   }
 
   private static void deleteByName(Connection c, String template, List<String> names)

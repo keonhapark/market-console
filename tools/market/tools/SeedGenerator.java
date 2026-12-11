@@ -15,10 +15,10 @@ import market.db.SeedCatalog.Item;
 /**
  * 가상 데이터 SQL(seed.sql)을 만듭니다. 난수 씨앗이 고정이라 실행할 때마다 같은 파일이 나옵니다.
  *
- * <p>날짜는 모두 CURDATE()/NOW() 기준 상대값이라 언제 불러와도 최근 90일 데이터가 됩니다. ID는 기존 행 뒤에 이어 붙도록 @pb, @cb,
+ * <p>날짜는 모두 CURDATE()/NOW() 기준 상대값이라 언제 불러와도 최근 90일 데이터가 됩니다. ID는 기존 행 뒤에 이어 붙도록 {@code @pb},
+ * {@code @cb}, {@code @ob} 기준값에 더해 씁니다.
  *
- * @ob 기준값에 더해 씁니다.
- *     <p>사용법: {@code java -cp out/tools:out/main market.tools.SeedGenerator res/seed.sql}
+ * <p>사용법: {@code java -cp out/tools:out/main market.tools.SeedGenerator res/seed.sql}
  */
 public final class SeedGenerator {
   private static final long SEED = 20261211L;
@@ -38,11 +38,13 @@ public final class SeedGenerator {
   private static final String[] CITY = {"서울시 가상구", "부산시 예시구", "대전시 샘플구", "광주시 테스트구", "인천시 모의구"};
 
   /** 고객 유형: 활동 기간과 주문 가중치로 RFM 등급이 고르게 나오게 합니다. */
-  private record Persona(int firstDay, int lastDay, double weight) {}
+  private record Persona(int firstDay, int lastDay, double weight, int maxOrders) {}
 
   private record Line(int product, int qty) {}
 
-  private record OrderRow(int customer, int day, int minute, String status, List<Line> lines) {}
+  /** day가 0(오늘)이면 minute 대신 todayFraction(0~1)으로 오늘 0시부터 지금까지 사이의 시각을 정합니다. */
+  private record OrderRow(
+      int customer, int day, int minute, double todayFraction, String status, List<Line> lines) {}
 
   private final Random rnd = new Random(SEED);
   private final List<Item> items = SeedCatalog.ITEMS;
@@ -61,7 +63,19 @@ public final class SeedGenerator {
     System.out.println("seed written: " + out);
   }
 
+  /** 문자열에 '나 ;, 역슬래시가 들어가면 SQL과 문장 분리 규칙이 깨지므로 생성 전에 막습니다. */
+  private static void checkSafe() {
+    for (Item it : SeedCatalog.ITEMS) {
+      for (String v : new String[] {it.name(), it.category(), it.description()}) {
+        if (v.contains("'") || v.contains(";") || v.contains("\\")) {
+          throw new IllegalStateException("가상 데이터에 쓸 수 없는 문자: " + v);
+        }
+      }
+    }
+  }
+
   private void write(Path out) throws IOException {
+    checkSafe();
     List<Persona> personas = personas();
     List<OrderRow> orders = orders(personas);
     int[] stock = stocks(orders);
@@ -83,12 +97,12 @@ public final class SeedGenerator {
   }
 
   private void writeCategories(PrintWriter w) {
-    w.println("INSERT IGNORE INTO categories (name) VALUES");
+    w.println("INSERT INTO categories (name) VALUES");
     List<String> rows = new ArrayList<>();
     for (String c : SeedCatalog.CATEGORIES) {
       rows.add("('" + c + "')");
     }
-    w.println(String.join(",\n", rows) + ";");
+    w.println(String.join(",\n", rows) + "\nON DUPLICATE KEY UPDATE name = name;");
     w.println();
   }
 
@@ -123,15 +137,16 @@ public final class SeedGenerator {
     for (int i = 0; i < CUSTOMERS; i++) {
       double r = rnd.nextDouble();
       if (r < 0.10) {
-        list.add(new Persona(DAYS - 1, 0, 5.0)); // 큰손: 자주, 많이
+        list.add(new Persona(DAYS - 1, 0, 5.0, Integer.MAX_VALUE)); // 큰손: 자주, 많이
       } else if (r < 0.25) {
-        list.add(new Persona(20 + rnd.nextInt(10), 0, 0.8)); // 신규: 최근에 첫 주문
+        list.add(new Persona(5 + rnd.nextInt(20), 0, 3.0, 1)); // 신규: 최근 첫 주문 1건
       } else if (r < 0.40) {
-        list.add(new Persona(DAYS - 1, 45 + rnd.nextInt(15), 1.5)); // 이탈 위험: 최근 주문 없음
+        list.add(
+            new Persona(DAYS - 1, 45 + rnd.nextInt(15), 1.5, Integer.MAX_VALUE)); // 이탈 위험: 최근 주문 없음
       } else if (r < 0.60) {
-        list.add(new Persona(DAYS - 1, 0, 2.5)); // 단골
+        list.add(new Persona(DAYS - 1, 0, 2.5, Integer.MAX_VALUE)); // 단골
       } else {
-        list.add(new Persona(DAYS - 1, 0, 0.7)); // 일반
+        list.add(new Persona(DAYS - 1, 0, 0.7, Integer.MAX_VALUE)); // 일반
       }
     }
     return list;
@@ -145,7 +160,7 @@ public final class SeedGenerator {
       int joined = personas.get(i).firstDay() + 1 + rnd.nextInt(30);
       rows.add(
           String.format(
-              "(@cb + %d, '%s', 'user%03d@example.com', '010-0000-%04d', '%s 예시로 %d',"
+              "(@cb + %d, '%s', 'seed.c%03d@example.com', '010-0000-%04d', '%s 예시로 %d',"
                   + " CURDATE() - INTERVAL %d DAY)",
               i + 1,
               name,
@@ -174,17 +189,30 @@ public final class SeedGenerator {
         if (customer < 0) {
           continue;
         }
-        int minute = day == 0 ? 1 + rnd.nextInt(600) : minuteOfDay();
-        out.add(new OrderRow(customer, day, minute, status(day), lines(totalPop)));
+        int minute = minuteOfDay();
+        double fraction = 0.02 + rnd.nextDouble() * 0.97;
+        out.add(new OrderRow(customer, day, minute, fraction, status(day), lines(totalPop)));
+        orderCount[customer]++;
       }
     }
     return out;
   }
 
+  private int[] orderCount = new int[0];
+
+  /** 활동 기간 안이고 주문 한도가 남은 고객인지 봅니다. 신규 유형(maxOrders 1)은 한 번만 주문합니다. */
+  private boolean eligible(Persona p, int i, int day) {
+    return day <= p.firstDay() && day >= p.lastDay() && orderCount[i] < p.maxOrders();
+  }
+
   private int pickCustomer(List<Persona> personas, int day) {
+    if (orderCount.length != personas.size()) {
+      orderCount = new int[personas.size()];
+    }
     double sum = 0;
-    for (Persona p : personas) {
-      if (day <= p.firstDay() && day >= p.lastDay()) {
+    for (int i = 0; i < personas.size(); i++) {
+      Persona p = personas.get(i);
+      if (eligible(p, i, day)) {
         sum += p.weight();
       }
     }
@@ -194,7 +222,7 @@ public final class SeedGenerator {
     double r = rnd.nextDouble() * sum;
     for (int i = 0; i < personas.size(); i++) {
       Persona p = personas.get(i);
-      if (day <= p.firstDay() && day >= p.lastDay()) {
+      if (eligible(p, i, day)) {
         r -= p.weight();
         if (r <= 0) {
           return i;
@@ -231,17 +259,20 @@ public final class SeedGenerator {
     return items.size() - 1;
   }
 
-  /** 최근 주문일수록 결제·배송 중 비율이 높습니다. 전체로는 배송 완료가 가장 많습니다. */
+  /**
+   * 최근 주문일수록 결제·배송 중 비율이 높습니다(오늘~2일 전은 결제 완료 위주, 3~9일 전은 배송 중 위주). 90일 전 주문이 결제 완료로 남지 않도록 날짜에 따라
+   * 정합니다.
+   */
   private String status(int day) {
     double r = rnd.nextDouble();
     if (r < 0.08) {
       return "CANCELLED";
     }
-    if (day <= 1) {
-      return r < 0.55 ? "PAID" : "SHIPPED";
+    if (day <= 2) {
+      return r < 0.75 ? "PAID" : "SHIPPED";
     }
-    if (day <= 4) {
-      return r < 0.20 ? "PAID" : r < 0.65 ? "SHIPPED" : "DELIVERED";
+    if (day <= 9) {
+      return r < 0.12 ? "PAID" : r < 0.70 ? "SHIPPED" : "DELIVERED";
     }
     return "DELIVERED";
   }
@@ -317,9 +348,13 @@ public final class SeedGenerator {
                 "(@ob + %d, @pb + %d, %d, %s)",
                 i + 1, l.product() + 1, l.qty(), price.toPlainString()));
       }
+      // 오늘 주문은 0시부터 지금 사이에 고르게 놓아, 자정 직후에 불러와도 어제로 밀리거나 미래가 되지 않게 합니다.
       String at =
           o.day() == 0
-              ? "NOW() - INTERVAL " + o.minute() + " MINUTE"
+              ? String.format(
+                  "CURDATE() + INTERVAL FLOOR(TIMESTAMPDIFF(SECOND, CURDATE(), NOW()) * %.4f)"
+                      + " SECOND",
+                  o.todayFraction())
               : "CURDATE() - INTERVAL " + o.day() + " DAY + INTERVAL " + o.minute() + " MINUTE";
       orderRows.add(
           String.format(

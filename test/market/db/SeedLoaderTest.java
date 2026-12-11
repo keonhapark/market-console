@@ -3,6 +3,7 @@ package market.db;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import market.TestDb;
+import market.error.DataAccessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -135,6 +137,112 @@ class SeedLoaderTest {
     assertEquals(41, count("SELECT COUNT(*) FROM products"));
     assertEquals(6, count("SELECT COUNT(*) FROM categories"));
     assertEquals(orders, count("SELECT COUNT(*) FROM orders"));
+  }
+
+  /** 연결마다 DB 시각을 고정합니다(SET TIMESTAMP). 자정 직후·직전에 불러오는 경우를 흉내 냅니다. */
+  private ConnectionProvider at(String time) {
+    return () -> {
+      Connection c = p.get();
+      try (Statement s = c.createStatement()) {
+        s.execute("SET TIMESTAMP = UNIX_TIMESTAMP(CONCAT(CURDATE(), ' " + time + "'))");
+      }
+      return c;
+    };
+  }
+
+  private int countAt(ConnectionProvider cp, String sql) throws SQLException {
+    try (Connection c = cp.get();
+        Statement s = c.createStatement();
+        ResultSet rs = s.executeQuery(sql)) {
+      rs.next();
+      return rs.getInt(1);
+    }
+  }
+
+  @Test
+  @Tag("db")
+  void loadsJustAfterMidnightWithTodayOrdersAndNoFuture() throws SQLException {
+    for (String time : new String[] {"00:05:00", "23:59:00"}) {
+      p = TestDb.fresh();
+      ConnectionProvider cp = at(time);
+      assertTrue(new SeedLoader(cp).seedIfEmpty());
+      assertEquals(0, countAt(cp, "SELECT COUNT(*) FROM orders WHERE ordered_at > NOW()"), time);
+      assertTrue(
+          countAt(cp, "SELECT COUNT(*) FROM orders WHERE ordered_at >= CURDATE()") > 0,
+          time + "에 불러와도 오늘 주문이 있어야 합니다");
+      assertEquals(
+          0,
+          countAt(cp, "SELECT COUNT(*) FROM orders WHERE ordered_at < CURDATE() - INTERVAL 90 DAY"),
+          time);
+    }
+  }
+
+  @Test
+  @Tag("db")
+  void appendsAfterExistingIdsWithoutTouchingThem() throws SQLException {
+    exec("INSERT INTO products(id, name, price, stock) VALUES (100, '기존상품', 5000, 7)");
+    exec("INSERT INTO customers(id, name, email) VALUES (50, '기존고객', 'USER001@example.com')");
+    assertTrue(new SeedLoader(p).seedIfEmpty(), "기존 고객 이메일과 겹치지 않아야 합니다");
+    assertEquals(0, count("SELECT COUNT(*) FROM order_items WHERE product_id = 100"));
+    assertEquals(0, count("SELECT COUNT(*) FROM orders WHERE customer_id = 50"));
+    assertEquals(0, count("SELECT COUNT(*) FROM products WHERE id BETWEEN 1 AND 99"));
+    assertEquals(7, count("SELECT stock FROM products WHERE id = 100"));
+  }
+
+  @Test
+  @Tag("db")
+  void reseedKeepsUserProductWithSeedName() throws SQLException {
+    SeedLoader loader = new SeedLoader(p);
+    loader.seedIfEmpty();
+    exec("INSERT INTO products(name, description, price, stock) VALUES ('볼캡', '내가 만든 모자', 1, 1)");
+    loader.reseed();
+    assertEquals(1, count("SELECT COUNT(*) FROM products WHERE description = '내가 만든 모자'"));
+    assertEquals(
+        1, count("SELECT COUNT(*) FROM products WHERE name = '볼캡' AND description <> '내가 만든 모자'"));
+  }
+
+  @Test
+  @Tag("db")
+  void reseedFailureLeavesEverythingAsBefore() throws SQLException {
+    SeedLoader loader = new SeedLoader(p);
+    loader.seedIfEmpty();
+    String snapshot =
+        "SELECT (SELECT COUNT(*) FROM orders) * 100000 + (SELECT COUNT(*) FROM customers) * 100"
+            + " + (SELECT COUNT(*) FROM products)";
+    int before = count(snapshot);
+    exec(
+        "CREATE TRIGGER fail_items BEFORE INSERT ON order_items FOR EACH ROW"
+            + " SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test'");
+    assertThrows(DataAccessException.class, loader::reseed);
+    assertEquals(before, count(snapshot));
+  }
+
+  @Test
+  @Tag("db")
+  void statusesSpreadByRecency() throws SQLException {
+    new SeedLoader(p).seedIfEmpty();
+    int total = count("SELECT COUNT(*) FROM orders");
+    int cancelled = count("SELECT COUNT(*) FROM orders WHERE status = 'CANCELLED'");
+    assertTrue(cancelled * 100 >= total * 6 && cancelled * 100 <= total * 10, "취소 6~10%");
+    assertTrue(count("SELECT COUNT(*) FROM orders WHERE status = 'PAID'") >= 40);
+    assertTrue(count("SELECT COUNT(*) FROM orders WHERE status = 'SHIPPED'") >= 80);
+    assertEquals(
+        0,
+        count(
+            "SELECT COUNT(*) FROM orders WHERE status IN ('PAID', 'SHIPPED')"
+                + " AND ordered_at < CURDATE() - INTERVAL 10 DAY"),
+        "오래된 주문이 결제 완료·배송 중으로 남지 않아야 합니다");
+  }
+
+  @Test
+  @Tag("db")
+  void newCustomersOrderOnce() throws SQLException {
+    new SeedLoader(p).seedIfEmpty();
+    int oneOrderRecent =
+        count(
+            "SELECT COUNT(*) FROM (SELECT customer_id FROM orders GROUP BY customer_id"
+                + " HAVING COUNT(*) = 1 AND MIN(ordered_at) >= CURDATE() - INTERVAL 30 DAY) t");
+    assertTrue(oneOrderRecent >= 5, "최근 첫 주문 1건인 신규 고객 수: " + oneOrderRecent);
   }
 
   @Test
