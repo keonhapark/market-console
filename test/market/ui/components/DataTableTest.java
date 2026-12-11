@@ -3,11 +3,17 @@ package market.ui.components;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.SwingUtilities;
 import market.domain.ProductSort;
+import market.ui.theme.Theme;
+import market.ui.theme.ThemeMode;
 import org.junit.jupiter.api.Test;
 
 class DataTableTest {
@@ -132,6 +138,57 @@ class DataTableTest {
       assertTrue(!t.table().getScrollableTracksViewportWidth(), "좁으면 가로 스크롤");
       vp.setSize(t.minTableWidth() + 200, 200);
       assertTrue(t.table().getScrollableTracksViewportWidth(), "넓으면 뷰포트에 맞춤");
+    });
+  }
+
+  @Test
+  void standaloneTableClipsCornersOutsideRoundedRadius() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED);
+      DataTable<Item> t = table();
+      t.setRows(List.of(new Item(1, "사과", new BigDecimal("1000"))));
+      t.table().setRowSelectionInterval(0, 0);
+      t.setSize(400, 200);
+      t.doLayout();
+      t.table().getTableHeader().setSize(400, 36);
+      t.table().setSize(400, 164);
+
+      BufferedImage img = new BufferedImage(400, 200, BufferedImage.TYPE_INT_ARGB);
+      Graphics2D g = img.createGraphics();
+      t.paint(g);
+      g.dispose();
+
+      // 둥근 모서리(반경 radiusLg=14px) 바깥 (0, 0), (399, 0), (0, 199), (399, 199)은 투명해야 합니다.
+      assertEquals(0, (img.getRGB(0, 0) >>> 24) & 0xFF, "좌상단 모서리 클립");
+      assertEquals(0, (img.getRGB(399, 0) >>> 24) & 0xFF, "우상단 모서리 클립");
+      assertEquals(0, (img.getRGB(0, 199) >>> 24) & 0xFF, "좌하단 모서리 클립");
+      assertEquals(0, (img.getRGB(399, 199) >>> 24) & 0xFF, "우하단 모서리 클립");
+      // 내부 중앙은 표면색으로 불투명하게 그려집니다.
+      assertEquals(255, (img.getRGB(200, 100) >>> 24) & 0xFF);
+    });
+  }
+
+  @Test
+  void tableInsideCardClipsHeaderWithoutOuterBorder() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED);
+      Card card = new Card();
+      DataTable<Item> t = table();
+      t.setRows(List.of(new Item(1, "사과", new BigDecimal("1000"))));
+      card.add(t, BorderLayout.CENTER);
+      card.setSize(440, 240);
+      card.doLayout();
+      t.doLayout();
+
+      BufferedImage img = new BufferedImage(440, 240, BufferedImage.TYPE_INT_ARGB);
+      Graphics2D g = img.createGraphics();
+      card.paint(g);
+      g.dispose();
+
+      // 카드 바깥 모서리는 투명하고, 카드 내부 안쪽(20, 20)의 표 좌상단 (20, 20)은 카드 표면색이어야 합니다.
+      assertEquals(0, (img.getRGB(0, 0) >>> 24) & 0xFF);
+      assertEquals(Theme.tokens().surface().getRGB(), img.getRGB(20, 20));
+      assertEquals(Color.WHITE.getRGB(), Theme.tokens().surface().getRGB());
     });
   }
 }

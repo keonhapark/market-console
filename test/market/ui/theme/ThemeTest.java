@@ -69,6 +69,7 @@ class ThemeTest {
       Color focus = UIManager.getColor("Component.accentColor");
       assertNotNull(focus);
       assertEquals(Theme.tokens().accent().getRGB(), focus.getRGB());
+      assertEquals(Theme.tokens().radiusMd(), UIManager.getInt("ScrollPane.arc"));
     });
   }
 

@@ -6,10 +6,13 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.FlowLayout;
+import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.RoundRectangle2D;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -84,7 +87,7 @@ public class DataTable<T> extends JPanel {
   private final Model model;
   private final JTable table;
   private final JScrollPane scroll;
-  private final JPanel content = new JPanel(new CardLayout());
+  private final JPanel content = new ContentPanel();
   private final JPanel emptyHolder = new JPanel(new BorderLayout());
   private final JLabel loading = new JLabel("불러오는 중…", SwingConstants.CENTER);
   private final BulkBar bulkBar = new BulkBar();
@@ -568,6 +571,88 @@ public class DataTable<T> extends JPanel {
               ? Cursor.getDefaultCursor()
               : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       return this;
+    }
+  }
+
+  /**
+   * 표 콘텐츠 패널입니다. 카드 안에 있으면 작은 반경으로 표 머리글·행이 모서리를 넘지 않게 클립하고, 카드 밖에서 단독으로 쓰이면 카드와 같은 배경·테두리·큰 반경을
+   * 그립니다.
+   */
+  private final class ContentPanel extends JPanel {
+    private static final long serialVersionUID = 1L;
+
+    ContentPanel() {
+      super(new CardLayout());
+      setOpaque(false);
+    }
+
+    private boolean inCard() {
+      return SwingUtilities.getAncestorOfClass(Card.class, DataTable.this) != null;
+    }
+
+    @Override
+    protected void paintComponent(Graphics g0) {
+      if (inCard() || getWidth() <= 1 || getHeight() <= 1) {
+        return;
+      }
+      Graphics2D g = (Graphics2D) g0.create();
+      try {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        Tokens t = Theme.tokens();
+        double arc = t.radiusLg() * 2.0;
+        g.setColor(t.surface());
+        g.fill(
+            new RoundRectangle2D.Double(0.5, 0.5, getWidth() - 1.0, getHeight() - 1.0, arc, arc));
+      } finally {
+        g.dispose();
+      }
+    }
+
+    @Override
+    protected void paintChildren(Graphics g0) {
+      int w = getWidth();
+      int h = getHeight();
+      if (w <= 0 || h <= 0) {
+        return;
+      }
+      Graphics2D g = (Graphics2D) g0.create();
+      try {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        Tokens t = Theme.tokens();
+        boolean card = inCard();
+        double arc = (card ? t.radiusSm() : t.radiusLg()) * 2.0;
+        double inset = card ? 0.0 : 1.0;
+        g.clip(
+            new RoundRectangle2D.Double(
+                inset,
+                inset,
+                Math.max(0.0, w - inset * 2.0),
+                Math.max(0.0, h - inset * 2.0),
+                arc,
+                arc));
+        super.paintChildren(g);
+      } finally {
+        g.dispose();
+      }
+    }
+
+    @Override
+    public void paint(Graphics g0) {
+      super.paint(g0);
+      if (inCard() || getWidth() <= 1 || getHeight() <= 1) {
+        return;
+      }
+      Graphics2D g = (Graphics2D) g0.create();
+      try {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        Tokens t = Theme.tokens();
+        double arc = t.radiusLg() * 2.0;
+        g.setColor(t.border());
+        g.draw(
+            new RoundRectangle2D.Double(0.5, 0.5, getWidth() - 1.0, getHeight() - 1.0, arc, arc));
+      } finally {
+        g.dispose();
+      }
     }
   }
 

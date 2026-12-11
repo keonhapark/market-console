@@ -97,7 +97,9 @@ public final class SalesHistoryPage implements Page {
         BorderLayout.NORTH);
     top.add(chartCard, BorderLayout.CENTER);
     content.add(top, BorderLayout.NORTH);
-    content.add(table, BorderLayout.CENTER);
+    Card tableCard = new Card();
+    tableCard.add(table, BorderLayout.CENTER);
+    content.add(tableCard, BorderLayout.CENTER);
     view = new RetryPanel(content);
     view.putClientProperty(AppShell.FILL_VIEWPORT, true);
   }

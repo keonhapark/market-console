@@ -17,6 +17,7 @@ import market.app.AppContext;
 import market.domain.SimEvent;
 import market.ui.components.Button;
 import market.ui.components.ButtonKind;
+import market.ui.components.Card;
 import market.ui.components.Column;
 import market.ui.components.DataTable;
 import market.ui.components.EmptyState;
@@ -85,7 +86,9 @@ public final class SimulatorPage implements Page {
     top.add(PageSupport.row(toggle, rate, rateLabel), BorderLayout.NORTH);
     top.add(kpis, BorderLayout.CENTER);
     view.add(top, BorderLayout.NORTH);
-    view.add(table, BorderLayout.CENTER);
+    Card tableCard = new Card();
+    tableCard.add(table, BorderLayout.CENTER);
+    view.add(tableCard, BorderLayout.CENTER);
     ctx.simulator().addListener(e -> SwingUtilities.invokeLater(() -> add(e)));
     refreshStatus();
   }

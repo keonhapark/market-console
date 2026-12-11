@@ -16,6 +16,7 @@ import market.error.ValidationException;
 import market.event.OrdersChanged;
 import market.ui.components.Button;
 import market.ui.components.ButtonKind;
+import market.ui.components.Card;
 import market.ui.components.Column;
 import market.ui.components.ConfirmDialog;
 import market.ui.components.DataTable;
@@ -83,7 +84,9 @@ public final class OrdersPage implements Page {
     content.add(
         PageSupport.row(status, new JLabel("기간"), from, new JLabel("~"), to, apply, create, csv),
         BorderLayout.NORTH);
-    content.add(table, BorderLayout.CENTER);
+    Card tableCard = new Card();
+    tableCard.add(table, BorderLayout.CENTER);
+    content.add(tableCard, BorderLayout.CENTER);
     content.add(detail, BorderLayout.EAST);
     view = new RetryPanel(content);
     view.putClientProperty(AppShell.FILL_VIEWPORT, true);

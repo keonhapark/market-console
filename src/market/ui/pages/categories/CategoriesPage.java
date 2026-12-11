@@ -14,6 +14,7 @@ import market.event.CategoriesChanged;
 import market.event.ProductsChanged;
 import market.ui.components.Button;
 import market.ui.components.ButtonKind;
+import market.ui.components.Card;
 import market.ui.components.Column;
 import market.ui.components.ConfirmDialog;
 import market.ui.components.DataTable;
@@ -54,7 +55,9 @@ public final class CategoriesPage implements Page {
     table.setRowKey(Category::id);
     table.setEmptyState(new EmptyState("tags", "카테고리가 없습니다", "카테고리를 추가해 상품을 분류해 주세요"));
     table.onRowActivated(CategoriesPage::openProducts);
-    this.body = new LoadPanel(table, this::reload);
+    Card tableCard = new Card();
+    tableCard.add(table, BorderLayout.CENTER);
+    this.body = new LoadPanel(tableCard, this::reload);
     this.reloader =
         new Reloader<>(() -> () -> ctx.categories().list(), this::show, body::showError);
     view.setOpaque(false);

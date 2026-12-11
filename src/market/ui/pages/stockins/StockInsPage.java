@@ -19,6 +19,7 @@ import market.domain.StockInStatus;
 import market.event.StockInsChanged;
 import market.ui.components.Button;
 import market.ui.components.ButtonKind;
+import market.ui.components.Card;
 import market.ui.components.Column;
 import market.ui.components.DataTable;
 import market.ui.components.EmptyState;
@@ -72,7 +73,9 @@ public final class StockInsPage implements Page {
     Button csv = new Button("CSV", "download", ButtonKind.GHOST);
     csv.addActionListener(e -> export(content));
     content.add(PageSupport.row(tabs, plan, receive, csv), BorderLayout.NORTH);
-    content.add(table, BorderLayout.CENTER);
+    Card tableCard = new Card();
+    tableCard.add(table, BorderLayout.CENTER);
+    content.add(tableCard, BorderLayout.CENTER);
     view = new RetryPanel(content);
     view.putClientProperty(AppShell.FILL_VIEWPORT, true);
     updateButtons();
