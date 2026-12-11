@@ -22,12 +22,21 @@ public interface ProductDao {
   int insert(Connection c, ProductDraft d) throws SQLException;
 
   /**
-   * 가격과 재고를 바꿉니다. 대상이 없으면 false입니다.
+   * 가격과 재고를 바꿉니다. 재고를 조건 없이 덮어쓰므로 호출자가 먼저 lockStocks로 잠가야 합니다. 대상이 없으면 false입니다.
    *
    * @throws SQLException DB 오류
    */
   boolean updatePriceAndStock(Connection c, int id, BigDecimal price, int stock)
       throws SQLException;
+
+  /**
+   * 재고가 expectedStock과 같을 때만 가격과 재고를 바꿉니다(WHERE id = ? AND stock = ?). 대상이 없거나 그사이 재고가 바뀌었으면
+   * false입니다.
+   *
+   * @throws SQLException DB 오류
+   */
+  boolean updatePriceAndStock(
+      Connection c, int id, BigDecimal price, int expectedStock, int newStock) throws SQLException;
 
   /**
    * 이름과 설명을 바꿉니다. 대상이 없으면 false입니다.
@@ -37,11 +46,18 @@ public interface ProductDao {
   boolean updateDetails(Connection c, int id, String name, String description) throws SQLException;
 
   /**
-   * 모든 항목을 바꿉니다. 대상이 없으면 false입니다.
+   * 모든 항목을 바꿉니다. 재고를 조건 없이 덮어쓰므로 호출자가 먼저 lockStocks로 잠가야 합니다. 대상이 없으면 false입니다.
    *
    * @throws SQLException DB 오류
    */
   boolean update(Connection c, int id, ProductDraft d) throws SQLException;
+
+  /**
+   * 재고가 expectedStock과 같을 때만 모든 항목을 바꿉니다. 대상이 없거나 그사이 재고가 바뀌었으면 false입니다.
+   *
+   * @throws SQLException DB 오류
+   */
+  boolean update(Connection c, int id, int expectedStock, ProductDraft d) throws SQLException;
 
   /**
    * 상품을 삭제합니다. 대상이 없으면 false입니다.

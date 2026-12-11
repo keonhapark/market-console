@@ -3,6 +3,9 @@
 과제 제출물의 "AI 활용 내용(프롬프트, 에러 포함)"에 쓰는 원자료입니다. 각 세션은 작업 단위가 끝날 때마다 아래 형식으로 기록합니다.
 
 ```
+
+> 여러 세션이 이 파일 끝에 동시에 덧붙여 병합할 때마다 충돌이 났습니다. 그래서 2026-12-11 이후 기록은 세션별 파일 `docs/ai-log/<세션>.md`(coordinator, qa, design, w1~w5)에 남깁니다. 이 파일은 그 전까지의 기록이고, 보고서용 정리는 C6에서 두 곳을 합쳐 만듭니다.
+
 ## <날짜 시각> <세션> <이슈>
 - 프롬프트(요지):
 - AI가 작성한 부분:
@@ -35,6 +38,12 @@
   - Tx 안에서 서비스를 다시 부르면 교착이 생길 수 있음 → 같은 스레드의 Tx 중첩을 막고 계획에 규칙으로 적음
   - CSV에서 음수가 텍스트(`'-500`)로 바뀌던 문제, CR로 시작하는 값, 실패 시 반쯤 쓴 파일 → 순수 숫자는 그대로 두고, CR도 막고, 임시 파일에 쓴 뒤 옮김
   - 빈 `tools/`·`config/`가 git에 없어 새 worktree에서 `check.sh build`가 조용히 실패하던 문제 → `check.sh`가 없는 디렉터리를 건너뛰게 고침(main)
+## 2026-12-11 디자인 세션 D2 (#8)
+- 프롬프트(요지): 계획 D2 시그니처(`SpringSpec`, `Spring`, `Animator`, `Animation`)대로 스프링 모션을 TDD로 구현
+- AI가 작성한 부분: `market.ui.motion` 4개 클래스, `SpringTest` 4개 테스트
+- 발생한 에러와 해결:
+  - 새 worktree에 빈 `tools/` 폴더가 없어 `check.sh`의 `find src test tools`가 실패하고 `set -euo pipefail` 때문에 `fmt`가 메시지 없이 종료됨 → 로컬에서 `tools/`를 만들어 진행하고 코디네이터에게 알림(main f188472에서 고쳐짐)
+- 직접 판단하거나 고친 부분: 감쇠비를 감쇠 계수 `2ζ√k`(질량 1)로 바꾸어 적분, 거리 0.0005·속도 0.005 아래면 목표에 붙여 멈춤, 한 번에 처리하는 시간을 0.25초로 제한해 창이 멈췄다 돌아와도 튀지 않게 함, 모션 줄이기에서는 `onFrame(to)`와 `onDone`만 EDT에서 한 번 호출
 
 ## 2026-12-11 코디네이터 세션 C3 (#3)
 - 프롬프트(요지): 계획 Task C3대로 7개 테이블 스키마와 기존 products 마이그레이션, 여러 번 실행해도 같은 결과
@@ -92,3 +101,60 @@
 - 독립 검토(Database Optimizer) 결과 반영: 차단 0건. 권고 가운데 두 가지를 고침
   - 입고 등록·일괄 발주가 상품을 잠그지 않고 존재만 확인해, 그사이 상품이 지워지면 외래키 오류(1452)가 사용자에게 갈 수 있음 → 등록 전에 `lockStocks`로 product_id 오름차순 잠금 후 확인
   - 입고 예정일이 MySQL DATE 범위를 넘으면 SQL 오류가 남 → `ValidationException("expected")`로 막고 테스트 2개 추가
+
+## 2026-12-11 기능 워커 W1 1단계(백엔드) (#12)
+- 프롬프트(요지): 계획 Task W1의 Step 1~4대로 상품·카테고리·통계 DAO와 서비스, 기존 메뉴 1~4를 유지하는 콘솔을 테스트부터 작성하고 AppContext에 연결하기. 재고 덮어쓰기 금지 규칙을 따르기
+- AI가 작성한 부분: `JdbcProductDao`, `JdbcCategoryDao`, `ProductServiceImpl`, `CategoryServiceImpl`, `StatsServiceImpl`, `ConsoleApp`, AppContext의 W1 세 줄, 테스트 59개(입력 사례 표 24개와 경계 사례)
+- 발생한 에러와 해결:
+  - 테스트를 먼저 작성해 컴파일 실패(47개 오류)를 확인한 뒤 구현함
+  - C2 계약의 `updatePriceAndStock(id, price, stock)`에는 사용자가 읽은 재고를 넘길 자리가 없어 `WHERE id = ? AND stock = ?` 규칙을 지킬 수 없음 → 코디네이터 승인을 받아 `expectedStock`을 받는 판을 DAO·서비스에 덧붙이고, 기존 판은 행을 잠근 뒤 덮어쓴다고 Javadoc에 적음
+  - PMD가 `java.sql.Timestamp` 사용(`ReplaceJavaUtilDate`), `search`의 순환 복잡도 16, 집계 쿼리의 `rs.next()` 미확인을 잡음 → `LocalDateTime`을 `setObject`/`getObject`로 넘기고, WHERE 조립과 가격 범위 검사를 메서드로 나누고, `rs.next()` 결과를 확인함
+  - 카테고리 삭제 경쟁에서 FK 오류(1451)를 `ConflictException`으로 바꾸는 곳에 PMD `PreserveStackTrace` → `ConflictException`에 원인 인자가 없어 `// NOPMD: 원인 인자 없음`으로 남김
+- 직접 판단하거나 고친 부분:
+  - LIKE 이스케이프 문자를 역슬래시 대신 `!`로 함(sql_mode `NO_BACKSLASH_ESCAPES`에 따라 뜻이 달라지지 않게)
+  - 상품 삭제는 행을 `FOR UPDATE`로 잠근 뒤 참조 여부를 확인해, 확인과 삭제 사이에 주문이 끼어들지 못하게 함
+  - 카테고리 이름 중복은 계획 표대로 `ValidationException("name")`으로 하고 `CategoryService` Javadoc을 고침(코디네이터 확인)
+  - 카테고리별 통계에는 상품이 있는 카테고리만 나오고, 카테고리 없는 상품은 '미분류' 한 줄로 묶음
+  - 콘솔 2번 메뉴는 먼저 상품을 조회해 현재 가격·재고를 보여 주고, 읽은 재고를 `expectedStock`으로 넘김. 검색 결과가 없으면 "검색 결과가 없습니다."를 출력함
+- 독립 검토(DB 검토·테스트 분석 에이전트) 결과 반영:
+  - 필터를 함께 쓸 때 자리표시자 순서, NAME·STOCK 정렬, `update(id, draft)` 성공 경로, `updateDetails` 빈 이름 검사 테스트가 없음 → 테스트 4개 추가
+  - 기존 3인자 수정 메서드가 판매된 재고를 지울 수 있다는 지적 → 계약상 남겨 두되 Javadoc에 화면·콘솔은 쓰지 않는다고 분명히 적음
+## 2026-12-11 기능 워커 W5 1단계 백엔드 (#16)
+- 프롬프트(요지): 계획 Task W5의 Step 1~4만 진행. AuthServiceImpl, PasswordHasher(PBKDF2WithHmacSHA256, 운영 600,000회·테스트 1,000회, 솔트 16바이트, 5회 실패 시 30초 잠금), Preferences, 명령 팔레트의 화면 아닌 부분(Command, CommandRegistry, PaletteSearch)을 TDD로 만들고 AppContext에 연결
+- AI가 작성한 부분: `JdbcAdminDao`, `AuthServiceImpl`, `PasswordHasher`, `Preferences`, `ui/palette/{Command,CommandRegistry,PaletteItem,PaletteSearch}`, AppContext의 로그인 서비스 한 줄, 테스트 7개 클래스 56개
+- 발생한 에러와 해결:
+  - 테스트를 먼저 쓰고 빌드하니 구현 클래스가 없어 컴파일 오류 66건(의도한 실패) → 구현 후 55개 통과. AppContext 테스트는 자리표시자 프록시가 반환되어 실패하는 것을 확인한 뒤 한 줄을 바꿔 통과
+  - PMD 4건: `ResultSet.next()` 반환값 미확인 2건 → 결과가 없으면 `SQLException`을 던지도록 고침. 중복 키를 `ConflictException`으로 바꿀 때 원인을 잃는다는 `PreserveStackTrace` → C2 계약의 `ConflictException`에 원인 인자가 없어 이유를 적고 `NOPMD` 처리. `SimplifyBooleanReturns` 1건 → 식 하나로 합침
+  - google-java-format이 람다 들여쓰기를 바꿔 놓아 스크립트로 한 문자열 치환이 적용되지 않음 → 서식을 맞춘 뒤의 파일을 읽고 다시 고침
+- 직접 판단하거나 고친 부분(계획과 다르게 정한 점):
+  - `AdminDao.insert`에 시각 인자가 없어, `created_at`을 Clock 값으로 넣으려고 `JdbcAdminDao` 생성자에서 `Clock`을 받음(인터페이스는 그대로)
+  - 5번째 실패 자체도 잠금 메시지와 30초를 돌려줌. 잠금이 풀리면 실패 횟수도 0부터 다시 셈
+  - 없는 아이디도 같은 방식으로 실패를 세고 잠그며, 더미 솔트로 해시를 한 번 계산해 응답 시간으로 아이디 존재 여부가 드러나지 않게 함
+  - 잠금 키는 소문자 아이디(DB 정렬 규칙이 대소문자를 구분하지 않으므로)
+  - `createAdmin`은 비밀번호 8~128자, 같은 아이디는 `ConflictException`. 해시 계산은 트랜잭션 밖에서 함
+  - `PaletteSearch` 결과 타입으로 `PaletteItem`(sealed: 명령·상품·고객·주문)을 추가. 상품·고객은 그룹마다 최대 5개라 명령이 많아도 데이터 결과가 밀려나지 않음. 서비스 오류는 삼키지 않고 올림
+  - `Preferences`의 테마 기본값은 시스템 설정 따르기
+- 독립 검토(Security Engineer) 결과 반영:
+  - 잠금 키가 입력 아이디의 소문자라, DB 정렬 규칙이 같은 아이디로 보는 변형(`ádmin`, `ＡＤＭＩＮ`, 결합 악센트, U+200C)으로 잠금을 우회할 수 있었음 → 먼저 조회하고 계정이 있으면 DB의 정규 아이디로 잠금 키를 정함. 회귀 테스트 `lockIgnoresAccentAndWidthVariants`로 수정 전 실패를 확인함
+  - 권고(실패 기록 정리, README 기본 계정 안내, `ensureDefaultAdmin` 호출 위치, 화면에서 `Admin` 보관 범위)는 화면 단계(Step 5)에서 다룸
+## 2026-12-11 기능 워커 W3 (#14, 백엔드 단계)
+- 프롬프트(요지): 계획 Task W3의 Step 1~4대로 고객 DAO·서비스와 고객 등급 규칙·서비스를 테스트부터 작성하고 AppContext에 연결하기. AnalyticsDao JDBC 구현은 W4 담당이라 등급 서비스는 가짜 DAO로 시험하기
+- AI가 작성한 부분: `JdbcCustomerDao`, `CustomerServiceImpl`, `SegmentRules`, `SegmentServiceImpl`, AppContext의 W3 두 줄, 테스트 44개(`CustomerServiceTest` 24, `SegmentServiceTest` 6, `SegmentRulesTest` 14)
+- 발생한 에러와 해결:
+  - 테스트를 먼저 작성해 컴파일 실패(오류 26개)를 확인한 뒤 구현함
+  - PMD `PreserveStackTrace`: 중복 키 오류를 `ValidationException`으로 바꿀 때 원인이 사라짐 → `initCause`로 원래 SQLException을 붙임
+  - 테스트에 넣은 전화번호 숫자 리터럴이 비밀번호 검사(`scan-secrets.sh`)에 걸림 → 다른 숫자로 바꿈
+  - `CustomerDao.insert`에 시각 인자가 없어 created_at을 DB 기본값에 맡기게 되는 문제 → 계약을 바꾸지 않고 `JdbcCustomerDao` 생성자로 `Clock`을 받아 명시적으로 넣음
+- 직접 판단하거나 고친 부분:
+  - C2 Javadoc(중복 이메일은 ConflictException)과 계획 표(ValidationException)가 어긋나 코디네이터에게 물었고, "UNIQUE 입력 중복은 입력칸을 짚는 ValidationException, 참조 중 삭제는 ConflictException" 원칙에 따라 표대로 구현하고 Javadoc 한 줄을 고침
+  - 주문 유무 검사 뒤 다른 연결이 주문을 넣는 경우에도 외래키 오류(1451)를 `ConflictException`으로 바꿔 SQL 원문이 사용자에게 가지 않게 함
+  - 테스트 커버리지 검토 에이전트 의견을 반영해 규칙 우선순위(VIP·이탈 위험이 신규보다 먼저), VIP의 R·F 경계, 값이 같은 수정, 실패 시 이벤트 미발행, 이메일·주소 길이 상한, 전화번호 형식 경계, LIKE 이스케이프 사례를 추가함
+  - 신규 규칙의 "30일 이내"는 30일 전 당일을 포함하는 것으로 정함
+  - 가상 데이터에서 NTILE(5) 점수를 임시 쿼리로 계산해 규칙을 적용해 보니 고객 120명이 VIP 36, 이탈 위험 13, 신규 20, 단골 23, 일반 28로 다섯 등급이 모두 나옴. 실제 DB 통합 테스트는 W4 병합 뒤 추가함
+## 2026-12-11 21:00 QA 세션 Q2 일부 (#17)
+- 프롬프트(요지): Q2 가운데 먼저 할 수 있는 `LedgerChecker`(SQL만으로 장부 불변식 검사)와 그 자체 테스트를 작성하고, 일부러 장부를 깨뜨린 DB에서 위반이 잡히는지 확인하기
+- AI가 작성한 부분: `test/market/gate/LedgerChecker.java`, `test/market/gate/LedgerCheckerTest.java`
+- 발생한 에러와 해결:
+  - 음수 재고를 만들려 해도 `chk_products_nonneg` CHECK 제약이 막음 → 테스트 안에서만 `ALTER CHECK … NOT ENFORCED`로 끄고 검사기가 음수를 잡는지 확인함
+  - 로컬에서 여러 세션이 같은 `shop_db_test`를 동시에 지우고 만들어, 다른 세션의 DB 테스트가 "Unknown database"나 "database exists"로 실패함 → PR 코드와 무관한 환경 경합으로 판단하고 DB 테스트를 다시 돌리거나 `MARKET_SKIP_DB_TESTS=1`로 구분해 확인함
+- 직접 판단하거나 고친 부분: 계획의 "현재 재고 = 기준 재고 + Σ 입고 확정 − Σ 취소 안 된 주문 수량"을, 상품별 역산 기준 재고(재고 − Σ 입고 확정 + Σ 취소 안 된 주문 수량)가 스냅숏 때와 같은지로 검사하도록 바꿈. 이렇게 하면 스냅숏에 이미 있던 주문·입고를 따로 빼지 않아도 됨. 스냅숏 뒤에 추가된 상품은 기준 재고가 없으므로 장부 검사에서 뺌
