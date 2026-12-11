@@ -111,6 +111,7 @@ public final class SegmentsPage implements Page {
     }
     filter = new SegmentedControl(options);
     filter.onChange(i -> applyFilter());
+    table.setRowKey(CustomerSegment::customerId);
     table.setEmptyState(
         new EmptyState("crown", "등급을 매길 주문이 없습니다", "최근 180일 주문이 쌓이면 고객 등급을 보여 드립니다"));
     view.setOpaque(false);

@@ -107,6 +107,8 @@ public final class CustomersPage implements Page {
     view.add(toolbar(), BorderLayout.NORTH);
     view.add(body(), BorderLayout.CENTER);
     table.setEmptyState(emptyList);
+    // 새로 고쳐도 ID가 같은 고객의 선택을 유지합니다.
+    table.setRowKey(Customer::id);
     search.onSearch(q -> {
       keyword = q;
       reload();
