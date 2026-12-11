@@ -2,10 +2,13 @@ package market.app;
 
 import market.config.DbConfig;
 import market.dao.AnalyticsDao;
+import market.dao.CategoryDao;
 import market.dao.ProductDao;
 import market.dao.jdbc.JdbcAdminDao;
 import market.dao.jdbc.JdbcAnalyticsDao;
+import market.dao.jdbc.JdbcCategoryDao;
 import market.dao.jdbc.JdbcCustomerDao;
+import market.dao.jdbc.JdbcProductDao;
 import market.db.ConnectionProvider;
 import market.db.DriverManagerConnectionProvider;
 import market.db.Tx;
@@ -24,10 +27,13 @@ import market.service.StatsService;
 import market.service.StockInService;
 import market.service.impl.AnalyticsServiceImpl;
 import market.service.impl.AuthServiceImpl;
+import market.service.impl.CategoryServiceImpl;
 import market.service.impl.CustomerServiceImpl;
 import market.service.impl.ForecastServiceImpl;
 import market.service.impl.PasswordHasher;
+import market.service.impl.ProductServiceImpl;
 import market.service.impl.SegmentServiceImpl;
+import market.service.impl.StatsServiceImpl;
 import market.util.Clock;
 
 /**
@@ -74,9 +80,11 @@ public final class AppContext {
     this.clock = clock;
     this.tx = new Tx(connections);
     // W1: 상품·카테고리·통계
-    this.products = Placeholder.of(ProductService.class);
-    this.categories = Placeholder.of(CategoryService.class);
-    this.stats = Placeholder.of(StatsService.class);
+    ProductDao productDao = new JdbcProductDao(clock);
+    CategoryDao categoryDao = new JdbcCategoryDao(clock);
+    this.products = new ProductServiceImpl(tx, productDao, categoryDao, events);
+    this.categories = new CategoryServiceImpl(tx, categoryDao, events);
+    this.stats = new StatsServiceImpl(tx, productDao);
     // W3: 고객·등급
     AnalyticsDao analyticsDao = new JdbcAnalyticsDao();
     this.customers = new CustomerServiceImpl(tx, new JdbcCustomerDao(clock), events);
@@ -86,8 +94,7 @@ public final class AppContext {
     this.stockIns = Placeholder.of(StockInService.class);
     this.sales = Placeholder.of(SalesService.class);
     this.simulator = Placeholder.of(SimulatorService.class);
-    // W4: 분석·예측. 상품 DAO는 W1이 JdbcProductDao로 바꿀 때까지 자리표시자입니다(그 전에는 forecast()가 예외).
-    ProductDao productDao = Placeholder.of(ProductDao.class);
+    // W4: 분석·예측(상품 목록은 W1의 상품 DAO를 함께 씀)
     this.analytics = new AnalyticsServiceImpl(tx, analyticsDao, events, clock);
     this.forecast = new ForecastServiceImpl(tx, analyticsDao, productDao, events, clock);
     // W5: 로그인

@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import market.TestDb;
 import market.dao.jdbc.JdbcAnalyticsDao;
+import market.dao.jdbc.JdbcProductDao;
 import market.db.ConnectionProvider;
 import market.db.Tx;
 import market.domain.Risk;
@@ -49,7 +50,7 @@ class ForecastServiceTest {
     return new ForecastServiceImpl(
         new Tx(provider),
         new JdbcAnalyticsDao(),
-        new ProductSearchOnlyDao(),
+        new JdbcProductDao(() -> now),
         new EventBus(),
         () -> now);
   }

@@ -55,7 +55,17 @@ class PaletteSearchTest {
     }
 
     @Override
+    public Product updatePriceAndStock(int id, BigDecimal price, int expectedStock, int stock) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
     public Product update(int id, ProductDraft d) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Product update(int id, int expectedStock, ProductDraft d) {
       throw new UnsupportedOperationException();
     }
 
