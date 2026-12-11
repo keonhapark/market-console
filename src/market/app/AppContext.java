@@ -1,6 +1,7 @@
 package market.app;
 
 import market.config.DbConfig;
+import market.dao.jdbc.JdbcAdminDao;
 import market.db.ConnectionProvider;
 import market.db.DriverManagerConnectionProvider;
 import market.db.Tx;
@@ -17,6 +18,8 @@ import market.service.SegmentService;
 import market.service.SimulatorService;
 import market.service.StatsService;
 import market.service.StockInService;
+import market.service.impl.AuthServiceImpl;
+import market.service.impl.PasswordHasher;
 import market.util.Clock;
 
 /**
@@ -78,7 +81,12 @@ public final class AppContext {
     this.analytics = Placeholder.of(AnalyticsService.class);
     this.forecast = Placeholder.of(ForecastService.class);
     // W5: 로그인
-    this.auth = Placeholder.of(AuthService.class);
+    this.auth =
+        new AuthServiceImpl(
+            tx,
+            new JdbcAdminDao(clock),
+            new PasswordHasher(PasswordHasher.PRODUCTION_ITERATIONS),
+            clock);
   }
 
   /**

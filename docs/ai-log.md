@@ -75,3 +75,19 @@
   - 다시 만들기가 이름만 같은 사용자 상품을 지움 → 이름과 설명이 모두 같을 때만 삭제
   - 다시 만들기 중간 실패 시 롤백을 확인하는 테스트가 없음 → 트리거로 일부러 실패시켜 전후 행 수가 같은지 확인
   - 결제 완료·배송 중 주문이 너무 적고 신규 고객 등급이 3명뿐 → 최근 구간 상태 비율 조정, 신규 유형 고객은 1건만 주문
+
+## 2026-12-11 기능 워커 W5 1단계 백엔드 (#16)
+- 프롬프트(요지): 계획 Task W5의 Step 1~4만 진행. AuthServiceImpl, PasswordHasher(PBKDF2WithHmacSHA256, 운영 600,000회·테스트 1,000회, 솔트 16바이트, 5회 실패 시 30초 잠금), Preferences, 명령 팔레트의 화면 아닌 부분(Command, CommandRegistry, PaletteSearch)을 TDD로 만들고 AppContext에 연결
+- AI가 작성한 부분: `JdbcAdminDao`, `AuthServiceImpl`, `PasswordHasher`, `Preferences`, `ui/palette/{Command,CommandRegistry,PaletteItem,PaletteSearch}`, AppContext의 로그인 서비스 한 줄, 테스트 7개 클래스 56개
+- 발생한 에러와 해결:
+  - 테스트를 먼저 쓰고 빌드하니 구현 클래스가 없어 컴파일 오류 66건(의도한 실패) → 구현 후 55개 통과. AppContext 테스트는 자리표시자 프록시가 반환되어 실패하는 것을 확인한 뒤 한 줄을 바꿔 통과
+  - PMD 4건: `ResultSet.next()` 반환값 미확인 2건 → 결과가 없으면 `SQLException`을 던지도록 고침. 중복 키를 `ConflictException`으로 바꿀 때 원인을 잃는다는 `PreserveStackTrace` → C2 계약의 `ConflictException`에 원인 인자가 없어 이유를 적고 `NOPMD` 처리. `SimplifyBooleanReturns` 1건 → 식 하나로 합침
+  - google-java-format이 람다 들여쓰기를 바꿔 놓아 스크립트로 한 문자열 치환이 적용되지 않음 → 서식을 맞춘 뒤의 파일을 읽고 다시 고침
+- 직접 판단하거나 고친 부분(계획과 다르게 정한 점):
+  - `AdminDao.insert`에 시각 인자가 없어, `created_at`을 Clock 값으로 넣으려고 `JdbcAdminDao` 생성자에서 `Clock`을 받음(인터페이스는 그대로)
+  - 5번째 실패 자체도 잠금 메시지와 30초를 돌려줌. 잠금이 풀리면 실패 횟수도 0부터 다시 셈
+  - 없는 아이디도 같은 방식으로 실패를 세고 잠그며, 더미 솔트로 해시를 한 번 계산해 응답 시간으로 아이디 존재 여부가 드러나지 않게 함
+  - 잠금 키는 소문자 아이디(DB 정렬 규칙이 대소문자를 구분하지 않으므로)
+  - `createAdmin`은 비밀번호 8~128자, 같은 아이디는 `ConflictException`. 해시 계산은 트랜잭션 밖에서 함
+  - `PaletteSearch` 결과 타입으로 `PaletteItem`(sealed: 명령·상품·고객·주문)을 추가. 상품·고객은 그룹마다 최대 5개라 명령이 많아도 데이터 결과가 밀려나지 않음. 서비스 오류는 삼키지 않고 올림
+  - `Preferences`의 테마 기본값은 시스템 설정 따르기
