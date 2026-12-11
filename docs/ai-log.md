@@ -85,6 +85,23 @@
   - 다시 만들기 중간 실패 시 롤백을 확인하는 테스트가 없음 → 트리거로 일부러 실패시켜 전후 행 수가 같은지 확인
   - 결제 완료·배송 중 주문이 너무 적고 신규 고객 등급이 3명뿐 → 최근 구간 상태 비율 조정, 신규 유형 고객은 1건만 주문
 
+## 2026-12-11 기능 워커 W1 1단계(백엔드) (#12)
+- 프롬프트(요지): 계획 Task W1의 Step 1~4대로 상품·카테고리·통계 DAO와 서비스, 기존 메뉴 1~4를 유지하는 콘솔을 테스트부터 작성하고 AppContext에 연결하기. 재고 덮어쓰기 금지 규칙을 따르기
+- AI가 작성한 부분: `JdbcProductDao`, `JdbcCategoryDao`, `ProductServiceImpl`, `CategoryServiceImpl`, `StatsServiceImpl`, `ConsoleApp`, AppContext의 W1 세 줄, 테스트 59개(입력 사례 표 24개와 경계 사례)
+- 발생한 에러와 해결:
+  - 테스트를 먼저 작성해 컴파일 실패(47개 오류)를 확인한 뒤 구현함
+  - C2 계약의 `updatePriceAndStock(id, price, stock)`에는 사용자가 읽은 재고를 넘길 자리가 없어 `WHERE id = ? AND stock = ?` 규칙을 지킬 수 없음 → 코디네이터 승인을 받아 `expectedStock`을 받는 판을 DAO·서비스에 덧붙이고, 기존 판은 행을 잠근 뒤 덮어쓴다고 Javadoc에 적음
+  - PMD가 `java.sql.Timestamp` 사용(`ReplaceJavaUtilDate`), `search`의 순환 복잡도 16, 집계 쿼리의 `rs.next()` 미확인을 잡음 → `LocalDateTime`을 `setObject`/`getObject`로 넘기고, WHERE 조립과 가격 범위 검사를 메서드로 나누고, `rs.next()` 결과를 확인함
+  - 카테고리 삭제 경쟁에서 FK 오류(1451)를 `ConflictException`으로 바꾸는 곳에 PMD `PreserveStackTrace` → `ConflictException`에 원인 인자가 없어 `// NOPMD: 원인 인자 없음`으로 남김
+- 직접 판단하거나 고친 부분:
+  - LIKE 이스케이프 문자를 역슬래시 대신 `!`로 함(sql_mode `NO_BACKSLASH_ESCAPES`에 따라 뜻이 달라지지 않게)
+  - 상품 삭제는 행을 `FOR UPDATE`로 잠근 뒤 참조 여부를 확인해, 확인과 삭제 사이에 주문이 끼어들지 못하게 함
+  - 카테고리 이름 중복은 계획 표대로 `ValidationException("name")`으로 하고 `CategoryService` Javadoc을 고침(코디네이터 확인)
+  - 카테고리별 통계에는 상품이 있는 카테고리만 나오고, 카테고리 없는 상품은 '미분류' 한 줄로 묶음
+  - 콘솔 2번 메뉴는 먼저 상품을 조회해 현재 가격·재고를 보여 주고, 읽은 재고를 `expectedStock`으로 넘김. 검색 결과가 없으면 "검색 결과가 없습니다."를 출력함
+- 독립 검토(DB 검토·테스트 분석 에이전트) 결과 반영:
+  - 필터를 함께 쓸 때 자리표시자 순서, NAME·STOCK 정렬, `update(id, draft)` 성공 경로, `updateDetails` 빈 이름 검사 테스트가 없음 → 테스트 4개 추가
+  - 기존 3인자 수정 메서드가 판매된 재고를 지울 수 있다는 지적 → 계약상 남겨 두되 Javadoc에 화면·콘솔은 쓰지 않는다고 분명히 적음
 ## 2026-12-11 기능 워커 W5 1단계 백엔드 (#16)
 - 프롬프트(요지): 계획 Task W5의 Step 1~4만 진행. AuthServiceImpl, PasswordHasher(PBKDF2WithHmacSHA256, 운영 600,000회·테스트 1,000회, 솔트 16바이트, 5회 실패 시 30초 잠금), Preferences, 명령 팔레트의 화면 아닌 부분(Command, CommandRegistry, PaletteSearch)을 TDD로 만들고 AppContext에 연결
 - AI가 작성한 부분: `JdbcAdminDao`, `AuthServiceImpl`, `PasswordHasher`, `Preferences`, `ui/palette/{Command,CommandRegistry,PaletteItem,PaletteSearch}`, AppContext의 로그인 서비스 한 줄, 테스트 7개 클래스 56개
