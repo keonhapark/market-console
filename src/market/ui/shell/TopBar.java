@@ -33,6 +33,8 @@ final class TopBar extends GlassSurface {
   private final JLabel title = new JLabel(" ");
   private final LiveDot live = new LiveDot();
   private final Button command;
+  private final Button logout;
+  private transient Runnable logoutAction;
 
   TopBar(Backdrop backdrop, Runnable openPalette) {
     super(backdrop, GlassStyle.BAR, 16);
@@ -49,9 +51,18 @@ final class TopBar extends GlassSurface {
     command.getAccessibleContext().setAccessibleName("명령 팔레트 열기");
     command.addActionListener(e -> openPalette.run());
     command.setVisible(false);
+    logout = new Button("로그아웃", "log-out", ButtonKind.GHOST);
+    logout.setToolTipText("로그아웃하고 로그인 화면으로 돌아가기");
+    logout.addActionListener(e -> {
+      if (logoutAction != null) {
+        logoutAction.run();
+      }
+    });
+    logout.setVisible(false);
     live.setVisible(false);
     right.add(live);
     right.add(command);
+    right.add(logout);
     inner.add(right, BorderLayout.EAST);
     add(inner, BorderLayout.CENTER);
   }
@@ -76,6 +87,16 @@ final class TopBar extends GlassSurface {
   void setCommandVisible(boolean v) {
     command.setVisible(v);
     revalidate();
+  }
+
+  void setLogout(Runnable action) {
+    logoutAction = action;
+    logout.setVisible(action != null);
+    revalidate();
+  }
+
+  boolean logoutVisible() {
+    return logout.isVisible();
   }
 
   void setLive(String textOrNull) {
