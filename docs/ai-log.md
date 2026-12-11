@@ -76,3 +76,13 @@
   - C2 코드에서 PMD 6건(`AvoidCatchingGenericException` 등) → 코디네이터 승인을 받아 의도한 코드에 `// NOPMD: <이유>`를 붙이고, 메서드 하나짜리 인터페이스마다 나오는 `ImplicitFunctionalInterface`는 규칙에서 뺌
   - google-java-format이 한글 Javadoc을 다시 접어 `./check.sh lint`가 서식 오류를 냄 → `./check.sh fmt`로 맞춤
 - 직접 판단하거나 고친 부분: 윈도우·macOS MySQL은 `shogo82148/actions-setup-mysql`(세 OS 모두 8.0.46 바이너리 제공)로 설치를 시도하고, 설치나 접속 확인이 실패할 때만 `MARKET_SKIP_DB_TESTS=1`로 DB 테스트를 건너뛰게 함. ArchUnit 검사에서 테스트 클래스(`out/test`)는 제외함. PMD에서 Swing 관용구와 겹치는 규칙(`ConstructorCallsOverridableMethod`, `AccessorMethodGeneration` 등)과 다른 도구가 이미 검사하는 규칙(`SystemPrintln`, `MissingSerialVersionUID`)을 뺌
+
+## 2026-12-11 디자인 세션 D3 (#9)
+- 프롬프트(요지): 승인된 실험 데모(GlassSpike)의 리퀴드 글래스 알고리즘을 계획 D3 시그니처로 옮기고, 절반 해상도 블러·변위 맵 캐시·dirty 아닐 때 재사용을 넣기
+- AI가 작성한 부분: `market.ui.glass`(Backdrop, GlassStyle, GlassRenderer, GlassSurface, DisplacementMap, FastBlur), `GlassRendererTest` 5개 테스트, 측정용 임시 프로그램(저장소 밖)
+- 발생한 에러와 해결:
+  - `edgeIsDisplaced`가 20px 줄무늬에서 실패함. 변위가 줄무늬 경계를 거의 넘지 않는 배치 문제였음 → 10px 줄무늬, 가장자리 19px 구간으로 바꿈(굴절이 없으면 0개가 달라져 여전히 실패하는 테스트임)
+  - `GlassSurface` 생성자의 `setOpaque`가 `-Xlint:this-escape` 경고로 빌드 실패 → 하위 클래스 상태를 읽지 않음을 주석으로 적고 생성자에만 경고를 끔
+  - 첫 측정(2배, 헤드리스)에서 패널 640×380이 25ms, 캐시된 그리기도 9ms → 채도 보정을 절반 해상도 캡처에 한 번만 하고, 샘플 좌표를 행·열 인덱스로 미리 계산하고, 틴트·광택·테두리를 이미지로 캐시해 다시 그릴 때만 유리 버퍼에 얹고, 이미지를 장치 좌표로 1:1 블릿하게 바꿔 15ms·4ms로 줄임
+  - main(Q1)의 PMD 규칙에 D1 `Icons`(UseProperClassLoader), D2 `SpringSpec`(LogicInversion)이 걸림 → 각 브랜치에서 고침
+- 직접 판단하거나 고친 부분: 틴트·광택·테두리·그림자는 렌더러가 아니라 `GlassSurface`가 맡게 나눔(테스트가 순수 굴절 결과를 비교할 수 있도록), 라이트 틴트 알파를 120에서 70으로 낮춤(유리 뒤가 비치도록), 전역 "유리 효과 줄이기" 스위치를 W5 설정 화면용으로 둠
