@@ -102,9 +102,18 @@ public final class SegmentedControl extends JComponent {
       return;
     }
     selected = i;
-    if (anim != null) {
-      anim.cancel();
+    if (anim != null && anim.isRunning()) {
+      // 연타해도 속도를 이어받아 부드럽게 방향을 틉니다.
+      anim.retarget(i);
+    } else {
+      startIndicator(i);
     }
+    if (listener != null) {
+      listener.accept(i);
+    }
+  }
+
+  private void startIndicator(int i) {
     anim =
         Animator.animate(
             indicator,
@@ -115,9 +124,6 @@ public final class SegmentedControl extends JComponent {
               repaint();
             },
             null);
-    if (listener != null) {
-      listener.accept(i);
-    }
   }
 
   @Override
