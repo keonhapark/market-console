@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.Icon;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /** 테마 전환, 기본 seed 색, 글꼴과 아이콘 로딩을 검사합니다. */
@@ -82,6 +83,30 @@ class ThemeTest {
     assertEquals(fm.charWidth('1'), fm.charWidth('8'), "숫자 폭이 같아야 합니다");
     assertTrue(Fonts.bold(14).canDisplay('한'));
     assertTrue(Fonts.semibold(14).canDisplay('한'));
+  }
+
+  @Test
+  void fallbackCoversCharsOutsideSubset() throws Exception {
+    // 굵기마다 자기 글꼴을 유지합니다(합성 글꼴을 찾다가 Regular로 바뀌지 않음).
+    assertEquals("MarketSans Regular", Fonts.regular(13).getFontName());
+    assertEquals("MarketSans SemiBold", Fonts.semibold(13).getFontName());
+    assertEquals("MarketSans Bold", Fonts.bold(13).getFontName());
+    // 맥 JDK는 직접 읽은 글꼴에 대체 글꼴을 붙이지 못합니다(Fonts 설명 참고). 윈도우·리눅스에서만 확인합니다.
+    Assumptions.assumeFalse(
+        System.getProperty("os.name", "").startsWith("Mac"), "맥 JDK는 합성 글꼴을 지원하지 않습니다");
+    Font system = new Font(Font.DIALOG, Font.PLAIN, 13);
+    SwingUtilities.invokeAndWait(() -> Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED));
+    Font defaultFont = javax.swing.UIManager.getFont("defaultFont");
+    // 2,350자 밖 한글(고객 이름), 유로, 한자: 시스템이 그릴 수 있는 글자는 앱 글꼴로도 그려야 합니다.
+    for (char ch : "똠햏뷁쌰€中".toCharArray()) {
+      if (!system.canDisplay(ch)) {
+        continue; // 이 기기에 그 글자를 가진 글꼴이 없음
+      }
+      for (Font f :
+          new Font[] {Fonts.regular(13), Fonts.semibold(20), Fonts.bold(28), defaultFont}) {
+        assertTrue(f.canDisplay(ch), f.getFontName() + "이(가) '" + ch + "'를 그려야 합니다");
+      }
+    }
   }
 
   @Test
