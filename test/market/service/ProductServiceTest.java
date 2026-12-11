@@ -421,8 +421,9 @@ class ProductServiceTest {
       ps.setInt(1, p.id());
       try (ResultSet rs = ps.executeQuery()) {
         assertTrue(rs.next());
-        assertEquals(NOW, rs.getTimestamp(1).toLocalDateTime());
-        assertEquals(NOW, rs.getTimestamp(2).toLocalDateTime());
+        // JVM 시간대와 상관없이 DB에 적힌 벽시계 값을 그대로 비교합니다.
+        assertEquals(NOW, rs.getObject(1, LocalDateTime.class));
+        assertEquals(NOW, rs.getObject(2, LocalDateTime.class));
       }
     }
   }
