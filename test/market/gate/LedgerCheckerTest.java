@@ -11,6 +11,7 @@ import java.sql.Statement;
 import java.util.List;
 import market.TestDb;
 import market.db.ConnectionProvider;
+import market.db.SeedLoader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,16 @@ class LedgerCheckerTest {
     LedgerChecker.Baseline base = LedgerChecker.snapshot(empty);
     assertEquals(0, base.size());
     assertEquals(List.of(), LedgerChecker.check(empty, base));
+  }
+
+  @Test
+  void seededDbHasNoViolations() {
+    ConnectionProvider seeded = TestDb.fresh();
+    assertTrue(new SeedLoader(seeded).seedIfEmpty());
+    LedgerChecker.Baseline base = LedgerChecker.snapshot(seeded);
+
+    assertTrue(base.size() > 0);
+    assertEquals(List.of(), LedgerChecker.check(seeded, base));
   }
 
   @Test
