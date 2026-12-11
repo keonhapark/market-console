@@ -24,6 +24,8 @@ import market.ui.components.Button;
 import market.ui.components.ButtonKind;
 import market.ui.theme.ColorMath;
 import market.ui.theme.DynamicPalette;
+import market.ui.theme.Theme;
+import market.ui.theme.ThemeMode;
 import market.ui.theme.Tokens;
 import org.junit.jupiter.api.Test;
 
@@ -188,7 +190,7 @@ class LoginPanelTest {
     await(() -> panel.canSubmit());
     SwingUtilities.invokeAndWait(() -> {
       assertFalse(panel.isSignupMode());
-      assertEquals("마켓 콘솔", panel.titleText());
+      assertEquals("로그인", panel.titleText());
       assertEquals("처음이면 '계정 만들기'로 관리자 계정을 만들어 주세요", panel.hintText());
       assertTrue(panel.hintVisible());
       assertEquals("로그인", panel.primaryButton().getText());
@@ -206,7 +208,7 @@ class LoginPanelTest {
 
       panel.switchModeButton().doClick();
       assertFalse(panel.isSignupMode());
-      assertEquals("마켓 콘솔", panel.titleText());
+      assertEquals("로그인", panel.titleText());
       assertTrue(panel.hintVisible());
     });
   }
@@ -282,6 +284,7 @@ class LoginPanelTest {
 
   @Test
   void configuresFieldIconsPlaceholdersRevealAndCapsLock() throws Exception {
+    SwingUtilities.invokeAndWait(() -> Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED));
     create();
     await(() -> panel.canSubmit());
     SwingUtilities.invokeAndWait(() -> {
@@ -299,13 +302,21 @@ class LoginPanelTest {
       assertTrue(
           panel.confirmPassword().getClientProperty(FlatClientProperties.TEXT_FIELD_LEADING_ICON)
               != null);
+      String userStyle = (String) panel.username().getClientProperty(FlatClientProperties.STYLE);
       String pwStyle = (String) panel.password().getClientProperty(FlatClientProperties.STYLE);
       String confirmStyle =
           (String) panel.confirmPassword().getClientProperty(FlatClientProperties.STYLE);
+      assertTrue(userStyle.contains("arc:10"));
+      assertTrue(userStyle.contains("focusColor:"));
       assertTrue(pwStyle.contains("showRevealButton: true"));
       assertTrue(pwStyle.contains("showCapsLock: true"));
+      assertTrue(pwStyle.contains("arc:10"));
       assertTrue(confirmStyle.contains("showRevealButton: true"));
       assertTrue(confirmStyle.contains("showCapsLock: true"));
+      int userHeight = panel.username().getPreferredSize().height;
+      int pwHeight = panel.password().getPreferredSize().height;
+      assertTrue(userHeight >= 40 && userHeight <= 48, "username height: " + userHeight);
+      assertTrue(pwHeight >= 40 && pwHeight <= 48, "password height: " + pwHeight);
       assertEquals("v" + Main.VERSION, panel.versionText());
     });
   }
