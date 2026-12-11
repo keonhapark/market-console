@@ -239,7 +239,7 @@ DB(`market.db`):
 - `@FunctionalInterface interface SqlWork<T> { T run(Connection c) throws SQLException; }`
 - `final class Tx { Tx(ConnectionProvider p); <T> T read(SqlWork<T> w); <T> T write(SqlWork<T> w); }`: `write`는 autoCommit을 끄고, 성공하면 커밋, 예외가 나면 롤백합니다. `SQLException`은 `DataAccessException.of`로 감싸고, `AppException`은 그대로 다시 던집니다.
   - **규칙:** `SqlWork` 안에서는 DAO만 호출하고 다른 서비스 메서드는 호출하지 않습니다. 같은 스레드에서 Tx를 중첩하면 `IllegalStateException`이 납니다(두 번째 연결이 바깥 트랜잭션의 `FOR UPDATE` 잠금을 기다리는 교착을 막기 위함입니다).
-- `record DbConfig(String host, int port, String user, String password, String database)`: `static DbConfig load(Path)`, `void save(Path)`, `String serverUrl()`, `String databaseUrl()`. 기본값은 `localhost`, `3306`, `root`, `shop_db`이고, host·database는 허용 문자만, port는 1~65535만 받으며 어기면 `ValidationException`입니다.  URL에는 `useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul`을 붙입니다.
+- `record DbConfig(String host, int port, String user, String password, String database)`: `static DbConfig load(Path)`, `void save(Path)`, `String serverUrl()`, `String databaseUrl()`. 기본값은 `localhost`, `3306`, `root`, `shop_db`이고, host·database는 허용 문자만, port는 1~65535만 받으며 어기면 `ValidationException`입니다.  URL에는 `useUnicode=true&characterEncoding=utf8&connectionTimeZone=%2B09:00&forceConnectionTimeZoneToSession=true`를 붙입니다(MySQL 시간대 테이블이 없는 설치에서도 세션 시간대가 한국 시각이 되도록 이름 대신 오프셋을 씁니다).
 
 이벤트(`market.event`):
 - `sealed interface AppEvent permits ProductsChanged, CategoriesChanged, CustomersChanged, OrdersChanged, StockInsChanged`: 모두 필드 없는 record입니다.
@@ -837,6 +837,15 @@ Expected: 테스트가 PASS이고, `contact-sheet.png`가 생성되고, `p95=…
 - 화면은 관련 이벤트를 구독해 자동으로 새로 고침합니다. 화면이 사라질 때 구독을 해제합니다.
 - 모든 DAO·서비스 테스트에는 `@Tag("db")`를 붙이고 `TestDb.fresh()`를 씁니다.
 - 각 Task의 "입력 사례" 표는 PR 본문에 그대로 붙이고, 같은 내용이 테스트에 있어야 합니다.
+- DB 규칙 (C2·C3 독립 검토에서 나온 것)
+  - `Tx` 작업 안에서는 DAO만 호출하고 서비스는 호출하지 않습니다. 같은 스레드에서 Tx를 중첩하면 `IllegalStateException`입니다.
+  - 교착 방지: `products`를 잠그거나 `products`를 참조하는 자식 행(`order_items`, `stock_ins`)을 한 트랜잭션에서 여러 개 쓰거나 재고를 바꿀 때는 항상 product_id 오름차순으로 합니다. 외래키 검사가 부모 행에 공유 잠금을 걸기 때문입니다. `planAll`, 주문 취소의 재고 복구도 마찬가지입니다.
+  - 시각 열(`ordered_at`, `received_at`, `created_at`)은 DB 기본값에 기대지 않고 `Clock` 값으로 명시해서 넣습니다. 연결의 세션 시간대는 `+09:00`입니다.
+  - 재고는 절대값으로 덮어쓰지 않습니다. 화면에서 재고를 고칠 때는 `WHERE id = ? AND stock = ?`(읽었던 값) 조건으로 써서, 그사이 시뮬레이터가 차감했으면 `ConflictException("다른 곳에서 재고가 바뀌었습니다. 새로 고친 뒤 다시 시도해 주세요")`을 냅니다.
+  - 범위 초과(주문 합계 DECIMAL(12,2), 재고 INT)는 DB 오류가 나기 전에 서비스에서 `ValidationException`으로 막습니다.
+  - CHECK 위반(오류 코드 3819)은 `SQLIntegrityConstraintViolationException`이 아니라 일반 `SQLException`으로 옵니다. 재고 음수 방지는 서비스 검사가 먼저이고 CHECK는 마지막 안전망입니다.
+  - `utf8mb4_0900_ai_ci`라서 UNIQUE(`admins.username`, `customers.email`, `categories.name`)는 대소문자를 구분하지 않습니다.
+  - seed.sql과 schema.sql의 문장은 줄 끝 `;`로 끝나고, `;` 뒤에 주석을 붙이지 않습니다(`SchemaInitializer.statements` 규칙).
 
 ### Task W1: 상품·카테고리·통계·콘솔 (A01~A07, A13 상품, 기존 기능)
 

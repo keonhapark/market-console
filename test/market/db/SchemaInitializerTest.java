@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -101,6 +102,95 @@ class SchemaInitializerTest {
       // 원본 코드가 막지 않던 음수 재고는 CHECK 제약 전에 0으로 맞춰집니다.
       assertEquals(0, count(c, "SELECT stock FROM products WHERE name = '마우스'"));
     }
+  }
+
+  private static void createLegacyProducts(ConnectionProvider p) throws SQLException {
+    try (Connection c = p.get();
+        Statement s = c.createStatement()) {
+      s.executeUpdate(
+          "CREATE TABLE products (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL,"
+              + " description TEXT, price DECIMAL(10,2) NOT NULL, stock INT NOT NULL)");
+      s.executeUpdate("INSERT INTO products(name, price, stock) VALUES ('pen', 1000, 3)");
+    }
+  }
+
+  @Test
+  @Tag("db")
+  void migratedProductsGetConstraintsAndRerunIsSafe() throws SQLException {
+    ConnectionProvider p = TestDb.empty();
+    createLegacyProducts(p);
+    SchemaInitializer init = new SchemaInitializer(TestDb.config());
+    init.initialize();
+    init.initialize();
+    try (Connection c = p.get();
+        Statement s = c.createStatement()) {
+      assertThrows(SQLException.class, () -> s.executeUpdate("UPDATE products SET stock = -1"));
+      assertThrows(
+          SQLIntegrityConstraintViolationException.class,
+          () -> s.executeUpdate("UPDATE products SET category_id = 999"));
+    }
+  }
+
+  @Test
+  @Tag("db")
+  void convertsLatin1DatabaseToUtf8mb4() throws SQLException {
+    TestDb.empty();
+    try (Connection c = TestDb.provider().get();
+        Statement s = c.createStatement()) {
+      s.executeUpdate(
+          "ALTER DATABASE " + TestDb.NAME + " CHARACTER SET latin1 COLLATE latin1_swedish_ci");
+    }
+    ConnectionProvider p = TestDb.provider();
+    createLegacyProducts(p);
+    new SchemaInitializer(TestDb.config()).initialize();
+    try (Connection c = p.get();
+        Statement s = c.createStatement()) {
+      s.executeUpdate("INSERT INTO categories(name) VALUES ('문구')");
+      s.executeUpdate("UPDATE products SET name = '연필'");
+      assertEquals(
+          0,
+          count(
+              c,
+              "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
+                  + " AND TABLE_COLLATION NOT LIKE 'utf8mb4%'"));
+    }
+  }
+
+  @Test
+  @Tag("db")
+  void scriptRunsWithSafeUpdatesOn() throws SQLException, IOException {
+    ConnectionProvider p = TestDb.empty();
+    createLegacyProducts(p);
+    String script =
+        new String(Files.readAllBytes(Path.of("sql/schema.sql")), StandardCharsets.UTF_8);
+    try (Connection c = p.get();
+        Statement s = c.createStatement()) {
+      // MySQL Workbench의 기본값(Safe Updates)을 흉내 냅니다.
+      s.execute("SET sql_safe_updates = 1");
+      for (String sql : SchemaInitializer.statements(script)) {
+        s.execute(sql);
+      }
+      assertEquals(1, count(c, "SELECT @@sql_safe_updates"));
+    }
+  }
+
+  @Test
+  @Tag("db")
+  void sessionUsesKoreanTime() throws SQLException {
+    try (Connection c = TestDb.fresh().get();
+        Statement s = c.createStatement();
+        ResultSet rs = s.executeQuery("SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW())")) {
+      rs.next();
+      assertEquals(540, rs.getInt(1));
+    }
+  }
+
+  @Test
+  void unclosedStandaloneBlockFails() {
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            SchemaInitializer.statements("-- >>> standalone\nUSE x;\nCREATE TABLE a (id INT);\n"));
   }
 
   @Test

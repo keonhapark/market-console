@@ -43,3 +43,8 @@
   - MySQL 8.0은 `ADD COLUMN IF NOT EXISTS`를 지원하지 않음 → `information_schema`를 조회해 `PREPARE`/`EXECUTE`로 없을 때만 ALTER하도록 SQL 안에서 처리. 그래서 Workbench에서 이 파일만 실행해도 같은 결과가 남
   - 원본 코드는 음수 재고 입력을 막지 않아, 기존 DB에 음수가 있으면 CHECK 제약 추가가 실패함 → 제약을 걸기 전에 음수를 0으로 맞추고 테스트로 확인
 - 직접 판단하거나 고친 부분: 앱과 제출용 SQL이 한 파일을 쓰도록 `-- >>> standalone` 구간(DB 생성·USE)을 앱에서만 건너뜀. 두 파일이 같은지 테스트로 확인
+- 독립 검토(DB 검토 에이전트) 결과 반영:
+  - MySQL Workbench 기본값(Safe Updates)에서 제출용 `sql/schema.sql`이 음수 정리 UPDATE에서 멈춤(ERROR 1175) → 그 구간만 `sql_safe_updates`를 잠시 끄고 되돌림. `mysql --safe-updates`로 두 번 실행해 확인
+  - 원본 코드가 latin1 서버에서 만든 DB면 새 테이블도 latin1이 되어 한글 INSERT가 실패함 → 모든 테이블에 utf8mb4 지정, DB 문자셋 변경, products는 utf8mb4가 아닐 때만 변환
+  - 세션 시간대 `Asia/Seoul`을 쓰려 했더니 MySQL 시간대 테이블이 없는 설치에서 `Unknown or incorrect time zone`으로 접속 자체가 실패함 → 이름 대신 오프셋(`+09:00`) 사용
+  - 외래키 검사의 공유 잠금 때문에 입고 일괄 등록과 주문 처리가 교착(1213)될 수 있음 → 워커 공통 규칙에 product_id 오름차순 원칙을 추가

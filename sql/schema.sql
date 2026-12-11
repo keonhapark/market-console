@@ -6,7 +6,9 @@
 
 -- >>> standalone
 CREATE DATABASE IF NOT EXISTS shop_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+ALTER DATABASE shop_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE shop_db;
+SET time_zone = '+09:00';
 -- <<< standalone
 
 CREATE TABLE IF NOT EXISTS categories (
@@ -14,7 +16,7 @@ CREATE TABLE IF NOT EXISTS categories (
   name VARCHAR(50) NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_categories_name UNIQUE (name)
-);
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 -- 기존 과제 코드와 같은 열 정의에 확장 열을 더한 형태입니다.
 CREATE TABLE IF NOT EXISTS products (
@@ -30,7 +32,7 @@ CREATE TABLE IF NOT EXISTS products (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE RESTRICT,
   CONSTRAINT chk_products_nonneg CHECK (price >= 0 AND stock >= 0 AND safety_stock >= 0 AND lead_time_days >= 0)
-);
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 -- 기존 products 마이그레이션: MySQL 8.0에는 ADD COLUMN IF NOT EXISTS가 없어서
 -- information_schema를 조회해 없을 때만 ALTER 문을 만들어 실행합니다.
@@ -59,9 +61,19 @@ PREPARE stmt FROM @s;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
+-- 기존 DB가 latin1 등으로 만들어졌으면 products를 utf8mb4로 바꿉니다(한글 저장).
+SET @s = (SELECT IF(TABLE_COLLATION LIKE 'utf8mb4%', 'DO 0', 'ALTER TABLE products CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci') FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products');
+PREPARE stmt FROM @s;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 -- 기존 코드는 음수 가격·재고를 막지 않았습니다. CHECK 제약을 걸기 전에 음수 값을 0으로 맞춥니다.
+-- MySQL Workbench는 기본으로 Safe Updates가 켜져 있어 키 없는 UPDATE를 거부하므로 잠시 끕니다.
+SET @old_safe_updates = @@sql_safe_updates;
+SET sql_safe_updates = 0;
 UPDATE products SET price = 0 WHERE price < 0;
 UPDATE products SET stock = 0 WHERE stock < 0;
+SET sql_safe_updates = @old_safe_updates;
 
 SET @s = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE products ADD CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE RESTRICT', 'DO 0') FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products' AND CONSTRAINT_NAME = 'fk_products_category');
 PREPARE stmt FROM @s;
@@ -81,7 +93,7 @@ CREATE TABLE IF NOT EXISTS customers (
   address VARCHAR(200),
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_customers_email UNIQUE (email)
-);
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS orders (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -92,8 +104,8 @@ CREATE TABLE IF NOT EXISTS orders (
   CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE RESTRICT,
   CONSTRAINT chk_orders_total CHECK (total_amount >= 0),
   INDEX idx_orders_ordered_at (ordered_at),
-  INDEX idx_orders_customer (customer_id)
-);
+  INDEX idx_orders_customer (customer_id, ordered_at)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS order_items (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -105,7 +117,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   CONSTRAINT fk_order_items_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE RESTRICT,
   CONSTRAINT chk_order_items_qty CHECK (quantity > 0 AND unit_price >= 0),
   INDEX idx_order_items_product (product_id)
-);
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS stock_ins (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -119,7 +131,7 @@ CREATE TABLE IF NOT EXISTS stock_ins (
   CONSTRAINT fk_stock_ins_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE RESTRICT,
   CONSTRAINT chk_stock_ins_qty CHECK (quantity > 0),
   INDEX idx_stock_ins_product_status (product_id, status)
-);
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS admins (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -128,4 +140,4 @@ CREATE TABLE IF NOT EXISTS admins (
   salt VARBINARY(32) NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_admins_username UNIQUE (username)
-);
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;

@@ -23,7 +23,8 @@ public final class TestDb {
   private static final Pattern URL = Pattern.compile("jdbc:mysql://([^:/]+)(?::(\\d+))?/");
 
   private static final String PARAMS =
-      "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul";
+      "?useUnicode=true&characterEncoding=utf8&connectionTimeZone=%2B09:00"
+          + "&forceConnectionTimeZoneToSession=true";
 
   private TestDb() {}
 

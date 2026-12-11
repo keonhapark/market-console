@@ -25,7 +25,7 @@ class DbConfigTest {
     assertEquals("root", cfg.user());
     assertEquals("shop_db", cfg.database());
     assertTrue(cfg.databaseUrl().startsWith("jdbc:mysql://localhost:3306/shop_db?"));
-    assertTrue(cfg.databaseUrl().contains("serverTimezone=Asia/Seoul"));
+    assertTrue(cfg.databaseUrl().contains("connectionTimeZone=%2B09:00"));
     assertTrue(cfg.serverUrl().startsWith("jdbc:mysql://localhost:3306/?"));
   }
 
