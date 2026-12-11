@@ -28,10 +28,9 @@ public final class Icons {
 
   private static FlatSVGIcon load(String name, int size) {
     String path = "icons/" + name + ".svg";
-    ClassLoader loader = Icons.class.getClassLoader();
-    if (loader.getResource(path) == null) {
+    if (Icons.class.getResource("/" + path) == null) {
       throw new IllegalArgumentException("아이콘이 없습니다: " + name);
     }
-    return new FlatSVGIcon(path, size, size, loader);
+    return new FlatSVGIcon(path, size, size);
   }
 }
