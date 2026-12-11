@@ -1,0 +1,227 @@
+package market.app;
+
+import market.config.DbConfig;
+import market.db.ConnectionProvider;
+import market.db.DriverManagerConnectionProvider;
+import market.db.Tx;
+import market.event.EventBus;
+import market.service.AnalyticsService;
+import market.service.AuthService;
+import market.service.CategoryService;
+import market.service.CustomerService;
+import market.service.ForecastService;
+import market.service.OrderService;
+import market.service.ProductService;
+import market.service.SalesService;
+import market.service.SegmentService;
+import market.service.SimulatorService;
+import market.service.StatsService;
+import market.service.StockInService;
+import market.util.Clock;
+
+/**
+ * 객체 조립 지점(컴포지션 루트)입니다. DAO 구현과 서비스 구현을 여기서만 new 하고, 화면과 콘솔은 인터페이스만 받습니다.
+ *
+ * <p>워커는 서비스 구현을 추가할 때 해당 필드의 Placeholder 한 줄만 실제 구현으로 바꿉니다.
+ */
+public final class AppContext {
+  private final ConnectionProvider connections;
+  private final Tx tx;
+  private final EventBus events = new EventBus();
+  private final Clock clock;
+
+  private final ProductService products;
+  private final CategoryService categories;
+  private final StatsService stats;
+  private final CustomerService customers;
+  private final OrderService orders;
+  private final StockInService stockIns;
+  private final SalesService sales;
+  private final AnalyticsService analytics;
+  private final ForecastService forecast;
+  private final SegmentService segments;
+  private final SimulatorService simulator;
+  private final AuthService auth;
+
+  /**
+   * 설정으로 앱 객체를 조립합니다.
+   *
+   * @param cfg DB 접속 정보
+   */
+  public AppContext(DbConfig cfg) {
+    this(new DriverManagerConnectionProvider(cfg), Clock.system());
+  }
+
+  /**
+   * 연결 공급자와 시계를 직접 받아 조립합니다. 테스트에서 씁니다.
+   *
+   * @param connections 연결 공급자
+   * @param clock 시계
+   */
+  public AppContext(ConnectionProvider connections, Clock clock) {
+    this.connections = connections;
+    this.clock = clock;
+    this.tx = new Tx(connections);
+    // W1: 상품·카테고리·통계
+    this.products = Placeholder.of(ProductService.class);
+    this.categories = Placeholder.of(CategoryService.class);
+    this.stats = Placeholder.of(StatsService.class);
+    // W3: 고객·등급
+    this.customers = Placeholder.of(CustomerService.class);
+    this.segments = Placeholder.of(SegmentService.class);
+    // W2: 주문·입고·판매·시뮬레이터
+    this.orders = Placeholder.of(OrderService.class);
+    this.stockIns = Placeholder.of(StockInService.class);
+    this.sales = Placeholder.of(SalesService.class);
+    this.simulator = Placeholder.of(SimulatorService.class);
+    // W4: 분석·예측
+    this.analytics = Placeholder.of(AnalyticsService.class);
+    this.forecast = Placeholder.of(ForecastService.class);
+    // W5: 로그인
+    this.auth = Placeholder.of(AuthService.class);
+  }
+
+  /**
+   * 연결 공급자를 돌려줍니다.
+   *
+   * @return 연결 공급자
+   */
+  public ConnectionProvider connections() {
+    return connections;
+  }
+
+  /**
+   * 트랜잭션 템플릿을 돌려줍니다.
+   *
+   * @return Tx
+   */
+  public Tx tx() {
+    return tx;
+  }
+
+  /**
+   * 상품 서비스를 돌려줍니다.
+   *
+   * @return 상품 서비스
+   */
+  public ProductService products() {
+    return products;
+  }
+
+  /**
+   * 카테고리 서비스를 돌려줍니다.
+   *
+   * @return 카테고리 서비스
+   */
+  public CategoryService categories() {
+    return categories;
+  }
+
+  /**
+   * 통계 서비스를 돌려줍니다.
+   *
+   * @return 통계 서비스
+   */
+  public StatsService stats() {
+    return stats;
+  }
+
+  /**
+   * 고객 서비스를 돌려줍니다.
+   *
+   * @return 고객 서비스
+   */
+  public CustomerService customers() {
+    return customers;
+  }
+
+  /**
+   * 주문 서비스를 돌려줍니다.
+   *
+   * @return 주문 서비스
+   */
+  public OrderService orders() {
+    return orders;
+  }
+
+  /**
+   * 입고 서비스를 돌려줍니다.
+   *
+   * @return 입고 서비스
+   */
+  public StockInService stockIns() {
+    return stockIns;
+  }
+
+  /**
+   * 판매 이력 서비스를 돌려줍니다.
+   *
+   * @return 판매 이력 서비스
+   */
+  public SalesService sales() {
+    return sales;
+  }
+
+  /**
+   * 대시보드 지표 서비스를 돌려줍니다.
+   *
+   * @return 대시보드 지표 서비스
+   */
+  public AnalyticsService analytics() {
+    return analytics;
+  }
+
+  /**
+   * 재고 예측 서비스를 돌려줍니다.
+   *
+   * @return 재고 예측 서비스
+   */
+  public ForecastService forecast() {
+    return forecast;
+  }
+
+  /**
+   * 고객 등급 서비스를 돌려줍니다.
+   *
+   * @return 고객 등급 서비스
+   */
+  public SegmentService segments() {
+    return segments;
+  }
+
+  /**
+   * 주문 시뮬레이터를 돌려줍니다.
+   *
+   * @return 주문 시뮬레이터
+   */
+  public SimulatorService simulator() {
+    return simulator;
+  }
+
+  /**
+   * 로그인 서비스를 돌려줍니다.
+   *
+   * @return 로그인 서비스
+   */
+  public AuthService auth() {
+    return auth;
+  }
+
+  /**
+   * 이벤트 버스를 돌려줍니다.
+   *
+   * @return 이벤트 버스
+   */
+  public EventBus events() {
+    return events;
+  }
+
+  /**
+   * 시계를 돌려줍니다.
+   *
+   * @return 시계
+   */
+  public Clock clock() {
+    return clock;
+  }
+}

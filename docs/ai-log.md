@@ -19,3 +19,11 @@
   - ArchUnit이 요구하는 SLF4J 버전과 맞지 않게 적음(2.0.17) → POM을 확인해 2.0.19로 수정
   - 윈도우 PowerShell 5.1이 BOM 없는 UTF-8 스크립트를 ANSI로 읽어 한글이 깨질 위험 → `.ps1` 파일을 ASCII 전용으로 작성
 - 직접 판단하거나 고친 부분: 프로젝트 A 선택, 시안 A/B를 라이트/다크로 채택, 접히는 사이드바, 리퀴드 글래스 채택, 공개 저장소, JUnit 5·CI·린트 도입, 와이어프레임을 캔버스에 두기로 결정
+
+## 2026-12-11 코디네이터 세션 C2 (#2)
+- 프롬프트(요지): 계획 Task C2대로 도메인 record·enum, 예외 계층, DbConfig, Tx, EventBus, 입력 검증, CSV 내보내기, DAO·서비스 인터페이스, AppContext를 작성하고 테스트를 먼저 쓰기
+- AI가 작성한 부분: `src/market/{domain,error,config,db,event,util,dao,service,app}` 전체와 테스트 34개
+- 발생한 에러와 해결:
+  - 테스트를 먼저 작성해 컴파일 실패(83개 오류)를 확인한 뒤 구현함
+  - 구현이 없는 서비스를 그냥 null로 두면 화면 작업 중 NullPointerException이 날 수 있어, 호출하면 한국어 메시지로 UnsupportedOperationException을 던지는 자리표시자(동적 프록시)를 넣음
+- 직접 판단하거나 고친 부분: 금액 입력은 전각 숫자·쉼표·공백을 받아들이고 지수 표기·음수·소수 셋째 자리를 거부하는 규칙, CSV 수식 주입 방지(`=`, `+`, `-`, `@`, 탭)
