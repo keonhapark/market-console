@@ -43,8 +43,10 @@ function Lint {
   $files = @(JavaFiles @("src", "test", "tools"))
   if ($files.Count -gt 0) {
     Invoke-Checked "java" ($GjfExports + @("-jar", $Gjf, "--dry-run", "--set-exit-if-changed") + $files)
-    if (Test-Path config/checkstyle.xml) { Invoke-Checked "java" @("-jar", "lib/dev/checkstyle-14.5.0-all.jar", "-c", "config/checkstyle.xml", "src", "tools") }
-    if (Test-Path config/pmd.xml) { Invoke-Checked "lib/dev/pmd/bin/pmd.bat" @("check", "--no-progress", "--no-cache", "-d", "src,tools", "-R", "config/pmd.xml", "-f", "text") }
+    # Checkstyle and PMD check src and tools only (not tests). PMD fails on a missing dir, so filter.
+    $dirs = @("src", "tools" | Where-Object { Test-Path $_ })
+    if ((Test-Path config/checkstyle.xml) -and $dirs.Count -gt 0) { Invoke-Checked "java" (@("-jar", "lib/dev/checkstyle-14.5.0-all.jar", "-c", "config/checkstyle.xml") + $dirs) }
+    if ((Test-Path config/pmd.xml) -and $dirs.Count -gt 0) { Invoke-Checked "lib/dev/pmd/bin/pmd.bat" @("check", "--no-progress", "--no-cache", "-d", ($dirs -join ","), "-R", "config/pmd.xml", "-f", "text") }
   }
   Write-Host "lint OK"
 }

@@ -32,7 +32,8 @@ public record DbConfig(String host, int port, String user, String password, Stri
   private static final Pattern HOST = Pattern.compile("[A-Za-z0-9.\\-]{1,253}");
 
   private static final String PARAMS =
-      "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul";
+      "?useUnicode=true&characterEncoding=utf8&connectionTimeZone=%2B09:00"
+          + "&forceConnectionTimeZoneToSession=true";
 
   /**
    * 파일에서 접속 정보를 읽습니다. 파일이 없거나 항목이 비어 있으면 기본값(localhost, 3306, root, shop_db)을 쓰고, 값이 잘못되면

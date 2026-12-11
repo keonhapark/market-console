@@ -16,14 +16,14 @@ final class Placeholder {
   static <T> T of(Class<T> type) {
     Object proxy =
         Proxy.newProxyInstance(
-            type.getClassLoader(),
+            type.getClassLoader(), // NOPMD: 프록시는 인터페이스 자신의 로더로 만듭니다
             new Class<?>[] {type},
             (self, method, args) -> {
               if (method.getDeclaringClass() == Object.class) {
                 return switch (method.getName()) {
                   case "toString" -> "Placeholder[" + type.getSimpleName() + "]";
                   case "hashCode" -> System.identityHashCode(self);
-                  case "equals" -> self == args[0];
+                  case "equals" -> self == args[0]; // NOPMD: 프록시는 동일 객체일 때만 같습니다
                   default -> throw new UnsupportedOperationException(method.getName());
                 };
               }

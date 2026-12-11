@@ -1,0 +1,187 @@
+# 마켓 콘솔 CI (Task Q1).
+# 세 잡(build-ubuntu, build-windows, build-macos)은 main 보호 규칙의 필수 검사입니다.
+# 컴파일과 테스트는 JDK 17로 돌려 --release 17 호환을 실제로 확인합니다.
+# google-java-format 2.0.0과 Checkstyle 14.5.0은 JDK 21 이상이 필요하므로 lint 단계만 JDK 21을 씁니다.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # CI 전용 테스트 DB 계정입니다. 실제 비밀번호가 아니고 러너 안에서만 쓰입니다.
+  MARKET_TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/
+  MARKET_TEST_DB_USER: root
+  MARKET_TEST_DB_PASSWORD: ci-only-root
+
+jobs:
+  build-ubuntu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-only-root"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v7
+      - id: jdk21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - id: jdk17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/cache@v6
+        with:
+          path: lib/dev
+          key: dev-deps-${{ runner.os }}-${{ hashFiles('scripts/fetch-dev-deps.sh', 'scripts/fetch-dev-deps.ps1') }}
+      - name: 개발용 jar 받기
+        run: ./scripts/fetch-dev-deps.sh
+      - name: 빌드 (JDK 17)
+        run: java -version && ./check.sh build
+      - name: 린트 (JDK 21)
+        run: JAVA_HOME="${{ steps.jdk21.outputs.path }}" PATH="${{ steps.jdk21.outputs.path }}/bin:$PATH" ./check.sh lint
+      - name: MySQL 접속 확인
+        run: mysql -h 127.0.0.1 -P 3306 -u root -p"$MARKET_TEST_DB_PASSWORD" -e "SELECT VERSION()"
+      - name: 테스트 (JDK 17, MySQL 8.0 서비스 컨테이너)
+        run: ./check.sh test
+      - name: 화면 스냅샷
+        if: hashFiles('tools/market/tools/SnapshotRunner.java') != ''
+        run: ./check.sh snapshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results-ubuntu
+          path: |
+            build/test-reports
+            build/snapshots
+          if-no-files-found: ignore
+
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - id: jdk21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - id: jdk17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - id: mysql
+        name: MySQL 8.0 설치 시도
+        continue-on-error: true
+        uses: shogo82148/actions-setup-mysql@v1
+        with:
+          mysql-version: "8.0"
+          root-password: ci-only-root
+      - id: mysqlcheck
+        name: MySQL 접속 확인
+        if: steps.mysql.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: mysql -h 127.0.0.1 -P 3306 -u root "-p$env:MARKET_TEST_DB_PASSWORD" -e "SELECT VERSION()"
+      - name: MySQL이 없으면 DB 테스트 건너뛰기
+        if: steps.mysql.outcome != 'success' || steps.mysqlcheck.outcome != 'success'
+        shell: pwsh
+        run: |
+          Write-Host "MySQL 설치나 접속에 실패해 db 태그 테스트를 건너뜁니다"
+          "MARKET_SKIP_DB_TESTS=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: actions/cache@v6
+        with:
+          path: lib/dev
+          key: dev-deps-${{ runner.os }}-${{ hashFiles('scripts/fetch-dev-deps.sh', 'scripts/fetch-dev-deps.ps1') }}
+      - name: 개발용 jar 받기
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-dev-deps.ps1
+      - name: 빌드 (JDK 17)
+        shell: cmd
+        run: java -version && check.bat build
+      - name: 린트 (JDK 21)
+        shell: cmd
+        run: |
+          set "JAVA_HOME=${{ steps.jdk21.outputs.path }}"
+          set "PATH=${{ steps.jdk21.outputs.path }}\bin;%PATH%"
+          check.bat lint
+      - name: 테스트 (JDK 17)
+        shell: cmd
+        run: check.bat test
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results-windows
+          path: build/test-reports
+          if-no-files-found: ignore
+
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - id: jdk21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - id: jdk17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - id: mysql
+        name: MySQL 8.0 설치 시도
+        continue-on-error: true
+        uses: shogo82148/actions-setup-mysql@v1
+        with:
+          mysql-version: "8.0"
+          root-password: ci-only-root
+      - id: mysqlcheck
+        name: MySQL 접속 확인
+        if: steps.mysql.outcome == 'success'
+        continue-on-error: true
+        run: mysql -h 127.0.0.1 -P 3306 -u root -p"$MARKET_TEST_DB_PASSWORD" -e "SELECT VERSION()"
+      - name: MySQL이 없으면 DB 테스트 건너뛰기
+        if: steps.mysql.outcome != 'success' || steps.mysqlcheck.outcome != 'success'
+        run: |
+          echo "MySQL 설치나 접속에 실패해 db 태그 테스트를 건너뜁니다"
+          echo "MARKET_SKIP_DB_TESTS=1" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        with:
+          path: lib/dev
+          key: dev-deps-${{ runner.os }}-${{ hashFiles('scripts/fetch-dev-deps.sh', 'scripts/fetch-dev-deps.ps1') }}
+      - name: 개발용 jar 받기
+        run: ./scripts/fetch-dev-deps.sh
+      - name: 빌드 (JDK 17)
+        run: java -version && ./check.sh build
+      - name: 린트 (JDK 21)
+        run: JAVA_HOME="${{ steps.jdk21.outputs.path }}" PATH="${{ steps.jdk21.outputs.path }}/bin:$PATH" ./check.sh lint
+      - name: 테스트 (JDK 17)
+        run: ./check.sh test
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results-macos
+          path: build/test-reports
+          if-no-files-found: ignore

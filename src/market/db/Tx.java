@@ -59,7 +59,7 @@ public final class Tx {
     enter();
     Connection c = null;
     boolean committed = false;
-    try {
+    try { // NOPMD: 커밋 여부에 따라 닫기 실패 처리가 달라 수동으로 닫습니다
       c = provider.get();
       c.setAutoCommit(false);
       T result;
@@ -67,7 +67,7 @@ public final class Tx {
         result = work.run(c);
         c.commit();
         committed = true;
-      } catch (SQLException | RuntimeException | Error e) {
+      } catch (SQLException | RuntimeException | Error e) { // NOPMD: 롤백 후 그대로 다시 던집니다
         rollbackQuietly(c, e);
         throw e;
       }
