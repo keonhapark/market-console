@@ -14,7 +14,7 @@ class ContrastTest {
   @Test
   void textPassesAA() {
     for (boolean dark : new boolean[] {false, true}) {
-      Tokens t = DynamicPalette.from(dark ? Theme.DEFAULT_DARK_SEED : Theme.DEFAULT_SEED, dark);
+      Tokens t = DynamicPalette.from(Theme.DEFAULT_SEED, dark);
       for (Color fg : List.of(t.text(), t.textMuted())) {
         for (Color bg : List.of(t.bg(), t.surface())) {
           check(fg, bg, (dark ? "다크" : "라이트") + " 텍스트");

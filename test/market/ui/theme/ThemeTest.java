@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import hct.Hct;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.image.BufferedImage;
@@ -19,7 +20,6 @@ import org.junit.jupiter.api.Test;
 class ThemeTest {
 
   private static final Color MOCKUP_ACCENT = new Color(0x4F46E5);
-  private static final Color MOCKUP_B_ACCENT = new Color(0x5EEAD4);
 
   @Test
   void switchesModeAndNotifies() throws Exception {
@@ -47,11 +47,18 @@ class ThemeTest {
   }
 
   @Test
-  void defaultDarkSeedMatchesMockupB() throws Exception {
-    SwingUtilities.invokeAndWait(() -> Theme.install(ThemeMode.DARK, Theme.DEFAULT_SEED));
-    double de = ColorMath.deltaE(Theme.tokens().accent(), MOCKUP_B_ACCENT);
-    assertTrue(de < 10, "ΔE: " + de);
-    SwingUtilities.invokeAndWait(() -> Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED));
+  void lightAndDarkAccentShareHue() {
+    Tokens light = DynamicPalette.from(Theme.DEFAULT_SEED, false);
+    Tokens dark = DynamicPalette.from(Theme.DEFAULT_SEED, true);
+    // 지각 색상각(HCT hue)으로 비교합니다.
+    double diff =
+        Math.abs(
+            Hct.fromInt(light.accent().getRGB()).getHue()
+                - Hct.fromInt(dark.accent().getRGB()).getHue());
+    diff = Math.min(diff, 360 - diff);
+    assertTrue(diff <= 15, "색상각 차이: " + diff);
+    assertTrue(ColorMath.contrast(light.accent(), light.bg()) >= 4.5);
+    assertTrue(ColorMath.contrast(dark.accent(), dark.bg()) >= 4.5);
   }
 
   @Test

@@ -10,7 +10,7 @@
 | `Theme.tokens() -> Tokens` | 현재 색·반경·간격 | `g.setColor(Theme.tokens().surface());` |
 | `Theme.addListener(Runnable) -> Runnable` | 테마가 바뀌면 호출됩니다. 돌려받은 Runnable을 실행하면 해제됩니다 | `Runnable off = Theme.addListener(this::repaint);` |
 | `Theme.mode()`, `Theme.isDark()` | 현재 모드, 실제 다크 여부 | `if (Theme.isDark()) { … }` |
-| `Theme.DEFAULT_SEED`, `Theme.DEFAULT_DARK_SEED` | 기본 포인트 색 `#4F46E5`(라이트). 기본 seed로 다크를 적용하면 시안 B의 `#5EEAD4`를 씁니다. 사용자가 seed를 고르면 그 seed 하나로 라이트·다크를 만듭니다 | |
+| `Theme.DEFAULT_SEED` | 기본 포인트 색 `#4F46E5`. 라이트 강조색은 `#4F46E5`, 다크 강조색은 같은 팔레트의 톤 65인 `#9492FF`입니다 | |
 | `ThemeMode { LIGHT, DARK, SYSTEM }` | 시안 A, 시안 B, 운영체제 설정 | |
 | `Tokens` | `bg, surface, surfaceAlt, border, text, textMuted, accent, onAccent, accentSoft, success, warning, danger, successSoft, warningSoft, dangerSoft, radiusSm(8), radiusMd(10), radiusLg(14), space1(4) … space8(40)` | `new EmptyBorder(t.space4(), t.space5(), t.space4(), t.space5())` |
 | `DynamicPalette.from(Color seed, boolean dark) -> Tokens` | seed에서 토큰 전체를 만듭니다. 강조색은 material-color-utilities `SchemeFidelity`, 나머지는 시안 값입니다 | |

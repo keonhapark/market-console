@@ -11,7 +11,7 @@ import scheme.SchemeFidelity;
  * 계산하고, 배경·글자·상태 색은 시안 A(라이트)와 B(다크)의 값을 그대로 씁니다.
  *
  * <p>SchemeTonalSpot은 채도를 낮춰 기본 seed {@code #4F46E5}가 {@code #5A5892}처럼 흐려지므로, seed의 채도를 유지하는
- * Fidelity를 씁니다. 대비는 라이브러리가 보장하고, 부족하면 아래에서 한 번 더 고릅니다.
+ * Fidelity를 씁니다. 라이트와 다크는 같은 seed 팔레트에서 나오므로 색상각이 같습니다.
  */
 public final class DynamicPalette {
 
@@ -25,6 +25,11 @@ public final class DynamicPalette {
   private static final int DARK_SOFT_TONE = 15;
 
   private static final double DARK_SOFT_CHROMA = 16;
+
+  /** 다크 강조색과 그 위 글자의 톤입니다. */
+  private static final int DARK_ACCENT_TONE = 65;
+
+  private static final int DARK_ON_ACCENT_TONE = 10;
 
   private static final Color DARK_BG = new Color(0x0B0D12);
 
@@ -43,14 +48,21 @@ public final class DynamicPalette {
     Color surface = dark ? new Color(0x12151C) : Color.WHITE;
     Color accent;
     Color onAccent;
-    // seed 자체(primaryContainer)가 표면 위에서 충분히 읽히면 그대로 쓰고, 아니면 대비를 맞춘 primary를 씁니다.
-    Color container = rgb(s.getPrimaryContainer());
-    if (ColorMath.contrast(container, surface) >= AA) {
-      accent = container;
-      onAccent = rgb(s.getOnPrimaryContainer());
+    if (dark) {
+      // 다크의 primary(톤 80)는 채도가 낮아 탁해 보이므로, seed 채도를 유지한 같은 팔레트의 톤 65를 씁니다.
+      // 기본 seed에서 #9492FF이고 다크 표면 대비는 약 6.8:1입니다.
+      accent = rgb(s.primaryPalette.tone(DARK_ACCENT_TONE));
+      onAccent = rgb(s.primaryPalette.tone(DARK_ON_ACCENT_TONE));
     } else {
-      accent = rgb(s.getPrimary());
-      onAccent = rgb(s.getOnPrimary());
+      // seed 자체(primaryContainer)가 흰 표면 위에서 충분히 읽히면 그대로 쓰고, 아니면 대비를 맞춘 primary를 씁니다.
+      Color container = rgb(s.getPrimaryContainer());
+      if (ColorMath.contrast(container, surface) >= AA) {
+        accent = container;
+        onAccent = rgb(s.getOnPrimaryContainer());
+      } else {
+        accent = rgb(s.getPrimary());
+        onAccent = rgb(s.getOnPrimary());
+      }
     }
     // 시안처럼 라이트는 흰 글자, 다크는 배경색 글자가 충분히 읽히면 그 색을 씁니다.
     Color plain = dark ? DARK_BG : Color.WHITE;

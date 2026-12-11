@@ -21,14 +21,8 @@ import javax.swing.plaf.FontUIResource;
 /** 앱 테마의 진입점입니다. FlatLaf 설정, 토큰 계산, 열린 창 갱신, 변경 알림을 맡습니다. {@link #install}은 EDT에서 호출합니다. */
 public final class Theme {
 
-  /** 기본 포인트 색(인디고)입니다. 시안 A의 강조색과 같습니다. */
+  /** 기본 포인트 색(인디고)입니다. 라이트와 다크 모두 이 seed 하나에서 강조색을 만듭니다. */
   public static final Color DEFAULT_SEED = new Color(0x4F46E5);
-
-  /**
-   * 기본 seed일 때 다크 테마에 쓰는 seed(청록)입니다. 시안 B의 강조색과 같습니다. 사용자가 seed를 직접 고르면 그 seed 하나로 라이트와 다크를 모두
-   * 만듭니다.
-   */
-  public static final Color DEFAULT_DARK_SEED = new Color(0x5EEAD4);
 
   /** 기본 본문 글자 크기(px)입니다. */
   private static final float BASE_FONT_SIZE = 13f;
@@ -54,7 +48,7 @@ public final class Theme {
           case DARK -> true;
           case SYSTEM -> systemPrefersDark();
         };
-    Tokens t = DynamicPalette.from(seedFor(seed, newDark), newDark);
+    Tokens t = DynamicPalette.from(seed, newDark);
     boolean animate = anyWindowShowing();
     if (animate) {
       // 현재 화면을 찍어 두고 새 테마 위로 서서히 사라지게 합니다.
@@ -102,11 +96,6 @@ public final class Theme {
   /** 지금 다크 테마이면 true입니다(SYSTEM이면 실제로 고른 쪽). */
   public static boolean isDark() {
     return dark;
-  }
-
-  /** 기본 seed이면 테마별 기본 seed를, 아니면 받은 seed를 돌려줍니다. */
-  private static Color seedFor(Color seed, boolean dark) {
-    return dark && DEFAULT_SEED.equals(seed) ? DEFAULT_DARK_SEED : seed;
   }
 
   /** 토큰을 FlatLaf 변수와 키로 옮깁니다. */
