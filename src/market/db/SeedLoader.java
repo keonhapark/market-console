@@ -11,7 +11,6 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Collections;
 import java.util.List;
-import market.error.DataAccessException;
 
 /**
  * 가상 데이터(seed.sql)를 불러옵니다. 주문이 하나도 없을 때만 넣어서, 사용자가 쌓은 데이터를 덮어쓰지 않습니다.
@@ -21,7 +20,7 @@ import market.error.DataAccessException;
 public final class SeedLoader {
   private static final String SCRIPT = "/seed.sql";
 
-  private final ConnectionProvider provider;
+  private final Tx tx;
 
   /**
    * 불러오기를 만듭니다.
@@ -29,7 +28,7 @@ public final class SeedLoader {
    * @param provider 앱 DB 연결 공급자
    */
   public SeedLoader(ConnectionProvider provider) {
-    this.provider = provider;
+    this.tx = new Tx(provider);
   }
 
   /**
@@ -38,7 +37,7 @@ public final class SeedLoader {
    * @return 실제로 넣었으면 true
    */
   public boolean seedIfEmpty() {
-    return inTransaction(c -> {
+    return tx.write(c -> {
       if (count(c, "SELECT COUNT(*) FROM orders") > 0) {
         return false;
       }
@@ -49,7 +48,7 @@ public final class SeedLoader {
 
   /** 주문·주문 상세·입고·고객과 가상 상품·카테고리를 지우고 가상 데이터를 다시 넣습니다. 사용자가 직접 넣은 상품과 그 상품이 쓰는 카테고리는 남깁니다. */
   public void reseed() {
-    inTransaction(c -> {
+    tx.write(c -> {
       try (Statement s = c.createStatement()) {
         s.executeUpdate("DELETE FROM order_items");
         s.executeUpdate("DELETE FROM orders");
@@ -90,29 +89,7 @@ public final class SeedLoader {
   private static int count(Connection c, String sql) throws SQLException {
     try (Statement s = c.createStatement();
         ResultSet rs = s.executeQuery(sql)) {
-      rs.next();
-      return rs.getInt(1);
-    }
-  }
-
-  /** Tx와 같은 커밋·롤백 규칙을 따르되, 앱 시작 전(AppContext 이전)에도 쓸 수 있게 따로 둡니다. */
-  private <T> T inTransaction(SqlWork<T> work) {
-    try (Connection c = provider.get()) {
-      c.setAutoCommit(false);
-      try {
-        T result = work.run(c);
-        c.commit();
-        return result;
-      } catch (SQLException | RuntimeException e) {
-        try {
-          c.rollback();
-        } catch (SQLException rollbackError) {
-          e.addSuppressed(rollbackError);
-        }
-        throw e;
-      }
-    } catch (SQLException e) {
-      throw DataAccessException.of(e);
+      return rs.next() ? rs.getInt(1) : 0;
     }
   }
 
