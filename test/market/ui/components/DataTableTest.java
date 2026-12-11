@@ -90,7 +90,7 @@ class DataTableTest {
               new Item(1, "반 원", new BigDecimal("12000.50")),
               new Item(2, "음수", new BigDecimal("-1500.25")),
               new Item(3, "정수", new BigDecimal("12000.00"))));
-      assertEquals("₩12,000.5", cellText(t, 0, 2));
+      assertEquals("₩12,000.50", cellText(t, 0, 2));
       assertEquals("-₩1,500.25", cellText(t, 1, 2));
       assertEquals("₩12,000", cellText(t, 2, 2));
     });

@@ -11,6 +11,7 @@ import java.awt.geom.Line2D;
 import java.util.List;
 import java.util.Locale;
 import javax.swing.JComponent;
+import market.ui.Formats;
 import market.ui.theme.Tokens;
 
 /** 차트들이 함께 쓰는 그리기·숫자 형식 도우미입니다. */
@@ -57,10 +58,9 @@ final class ChartSupport {
         (int) Math.round(a.getBlue() * u + b.getBlue() * t));
   }
 
-  /** 원 단위 금액 전체 표기입니다. 예: ₩12,840,000 */
+  /** 금액 전체 표기입니다. 표·입력칸과 같은 공용 규칙({@link Formats#won(double)})을 씁니다. 예: ₩12,840,000, ₩12,000.50 */
   static String money(double v) {
-    long won = Math.round(finite(v));
-    return won < 0 ? String.format(Locale.KOREA, "-₩%,d", -won) : "₩" + grouped(won);
+    return Formats.won(v);
   }
 
   /** 축과 요약에 쓰는 짧은 금액 표기입니다. 예: 8,400 / 1.2만 / 340만 / 1.2억 */
