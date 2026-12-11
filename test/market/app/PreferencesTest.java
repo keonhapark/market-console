@@ -28,7 +28,7 @@ class PreferencesTest {
   @Test
   void defaults() {
     assertEquals(Preferences.ThemeMode.SYSTEM, prefs.themeMode());
-    assertEquals(0x4F46E5, prefs.seedColor());
+    assertEquals(0x3D6FC4, prefs.seedColor());
     assertFalse(prefs.reduceTransparency());
     assertFalse(prefs.reduceMotion());
   }
