@@ -3,6 +3,7 @@ package market.app;
 import market.config.DbConfig;
 import market.dao.AnalyticsDao;
 import market.dao.ProductDao;
+import market.dao.jdbc.JdbcAdminDao;
 import market.dao.jdbc.JdbcAnalyticsDao;
 import market.dao.jdbc.JdbcCustomerDao;
 import market.db.ConnectionProvider;
@@ -22,8 +23,10 @@ import market.service.SimulatorService;
 import market.service.StatsService;
 import market.service.StockInService;
 import market.service.impl.AnalyticsServiceImpl;
+import market.service.impl.AuthServiceImpl;
 import market.service.impl.CustomerServiceImpl;
 import market.service.impl.ForecastServiceImpl;
+import market.service.impl.PasswordHasher;
 import market.service.impl.SegmentServiceImpl;
 import market.util.Clock;
 
@@ -88,7 +91,12 @@ public final class AppContext {
     this.analytics = new AnalyticsServiceImpl(tx, analyticsDao, events, clock);
     this.forecast = new ForecastServiceImpl(tx, analyticsDao, productDao, events, clock);
     // W5: 로그인
-    this.auth = Placeholder.of(AuthService.class);
+    this.auth =
+        new AuthServiceImpl(
+            tx,
+            new JdbcAdminDao(clock),
+            new PasswordHasher(PasswordHasher.PRODUCTION_ITERATIONS),
+            clock);
   }
 
   /**

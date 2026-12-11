@@ -3,6 +3,9 @@
 과제 제출물의 "AI 활용 내용(프롬프트, 에러 포함)"에 쓰는 원자료입니다. 각 세션은 작업 단위가 끝날 때마다 아래 형식으로 기록합니다.
 
 ```
+
+> 여러 세션이 이 파일 끝에 동시에 덧붙여 병합할 때마다 충돌이 났습니다. 그래서 2026-12-11 이후 기록은 세션별 파일 `docs/ai-log/<세션>.md`(coordinator, qa, design, w1~w5)에 남깁니다. 이 파일은 그 전까지의 기록이고, 보고서용 정리는 C6에서 두 곳을 합쳐 만듭니다.
+
 ## <날짜 시각> <세션> <이슈>
 - 프롬프트(요지):
 - AI가 작성한 부분:
@@ -82,6 +85,24 @@
   - 다시 만들기 중간 실패 시 롤백을 확인하는 테스트가 없음 → 트리거로 일부러 실패시켜 전후 행 수가 같은지 확인
   - 결제 완료·배송 중 주문이 너무 적고 신규 고객 등급이 3명뿐 → 최근 구간 상태 비율 조정, 신규 유형 고객은 1건만 주문
 
+## 2026-12-11 기능 워커 W5 1단계 백엔드 (#16)
+- 프롬프트(요지): 계획 Task W5의 Step 1~4만 진행. AuthServiceImpl, PasswordHasher(PBKDF2WithHmacSHA256, 운영 600,000회·테스트 1,000회, 솔트 16바이트, 5회 실패 시 30초 잠금), Preferences, 명령 팔레트의 화면 아닌 부분(Command, CommandRegistry, PaletteSearch)을 TDD로 만들고 AppContext에 연결
+- AI가 작성한 부분: `JdbcAdminDao`, `AuthServiceImpl`, `PasswordHasher`, `Preferences`, `ui/palette/{Command,CommandRegistry,PaletteItem,PaletteSearch}`, AppContext의 로그인 서비스 한 줄, 테스트 7개 클래스 56개
+- 발생한 에러와 해결:
+  - 테스트를 먼저 쓰고 빌드하니 구현 클래스가 없어 컴파일 오류 66건(의도한 실패) → 구현 후 55개 통과. AppContext 테스트는 자리표시자 프록시가 반환되어 실패하는 것을 확인한 뒤 한 줄을 바꿔 통과
+  - PMD 4건: `ResultSet.next()` 반환값 미확인 2건 → 결과가 없으면 `SQLException`을 던지도록 고침. 중복 키를 `ConflictException`으로 바꿀 때 원인을 잃는다는 `PreserveStackTrace` → C2 계약의 `ConflictException`에 원인 인자가 없어 이유를 적고 `NOPMD` 처리. `SimplifyBooleanReturns` 1건 → 식 하나로 합침
+  - google-java-format이 람다 들여쓰기를 바꿔 놓아 스크립트로 한 문자열 치환이 적용되지 않음 → 서식을 맞춘 뒤의 파일을 읽고 다시 고침
+- 직접 판단하거나 고친 부분(계획과 다르게 정한 점):
+  - `AdminDao.insert`에 시각 인자가 없어, `created_at`을 Clock 값으로 넣으려고 `JdbcAdminDao` 생성자에서 `Clock`을 받음(인터페이스는 그대로)
+  - 5번째 실패 자체도 잠금 메시지와 30초를 돌려줌. 잠금이 풀리면 실패 횟수도 0부터 다시 셈
+  - 없는 아이디도 같은 방식으로 실패를 세고 잠그며, 더미 솔트로 해시를 한 번 계산해 응답 시간으로 아이디 존재 여부가 드러나지 않게 함
+  - 잠금 키는 소문자 아이디(DB 정렬 규칙이 대소문자를 구분하지 않으므로)
+  - `createAdmin`은 비밀번호 8~128자, 같은 아이디는 `ConflictException`. 해시 계산은 트랜잭션 밖에서 함
+  - `PaletteSearch` 결과 타입으로 `PaletteItem`(sealed: 명령·상품·고객·주문)을 추가. 상품·고객은 그룹마다 최대 5개라 명령이 많아도 데이터 결과가 밀려나지 않음. 서비스 오류는 삼키지 않고 올림
+  - `Preferences`의 테마 기본값은 시스템 설정 따르기
+- 독립 검토(Security Engineer) 결과 반영:
+  - 잠금 키가 입력 아이디의 소문자라, DB 정렬 규칙이 같은 아이디로 보는 변형(`ádmin`, `ＡＤＭＩＮ`, 결합 악센트, U+200C)으로 잠금을 우회할 수 있었음 → 먼저 조회하고 계정이 있으면 DB의 정규 아이디로 잠금 키를 정함. 회귀 테스트 `lockIgnoresAccentAndWidthVariants`로 수정 전 실패를 확인함
+  - 권고(실패 기록 정리, README 기본 계정 안내, `ensureDefaultAdmin` 호출 위치, 화면에서 `Admin` 보관 범위)는 화면 단계(Step 5)에서 다룸
 ## 2026-12-11 기능 워커 W3 (#14, 백엔드 단계)
 - 프롬프트(요지): 계획 Task W3의 Step 1~4대로 고객 DAO·서비스와 고객 등급 규칙·서비스를 테스트부터 작성하고 AppContext에 연결하기. AnalyticsDao JDBC 구현은 W4 담당이라 등급 서비스는 가짜 DAO로 시험하기
 - AI가 작성한 부분: `JdbcCustomerDao`, `CustomerServiceImpl`, `SegmentRules`, `SegmentServiceImpl`, AppContext의 W3 두 줄, 테스트 44개(`CustomerServiceTest` 24, `SegmentServiceTest` 6, `SegmentRulesTest` 14)
@@ -120,15 +141,3 @@
 - 독립 검토 결과 반영:
   - DB 검토 에이전트: `NTILE(5)`가 주문 수·금액이 같은 고객도 id 순서에 따라 경계 양쪽으로 나눠, 이력이 같은 두 고객이 다른 등급이 될 수 있음(시드 데이터에서 실제로 확인됨) → NTILE 뒤에 `MAX(…) OVER (PARTITION BY 값)`으로 같은 값끼리 위 구간 점수로 맞춤. 고치기 전 코드에서 실패하는 `rfmTiesGetSameScore` 추가
   - 테스트 분석 에이전트: 계획 표의 숫자로는 평균 객단가를 오늘 기준으로 내든 이틀 치로 내든 같은 20000이 나와 구분되지 않고, `rfmUsesNtile`은 R·F·M 순위가 같아 열을 바꿔 써도 통과함 → 두 경우를 가르는 테스트(`kpiAverageOrderValueUsesTodayOnly`, `rfmScoresColumnsIndependently`)를 추가. 일평균 기간의 0시 경계, 입고 예정 여러 건 합산, 첫 주문에서 취소 제외, 고객 5명 미만일 때 NTILE 상한도 테스트로 고정
-
-## 2026-12-11 기능 워커 W4 후속: QA '수정 필요' 반영 (#15)
-- 프롬프트(요지): QA 판정에 따라 위험도 경계 오판(차단)을 고치고, 일평균에 오늘 판매를 넣는 코디네이터 결정을 반영하고, rfm의 firstOrderAt 기준을 Javadoc에 적고, W3 병합 뒤 segments가 JdbcAnalyticsDao를 쓰게 하기
-- AI가 작성한 부분: `ForecastServiceImpl`의 정수 경계 판정과 정수 올림, `market.util.SalesWindow`, `JdbcAnalyticsDao.avgDailySales` 새 정의, `ForecastBoundaryTest`, `ForecastServiceTest`의 정오·경계 테스트, AppContext 병합
-- 발생한 에러와 해결:
-  - 재고 17, 14일 판매 34를 `17 ÷ (34 ÷ 14)`로 계산하면 7.000000000000001일이 되어 WARNING이 OK로 바뀜 → 남은 일수 ≤ N을 `stock × 창 초 ≤ N × 판매 × 86400`처럼 정수로 비교하고, 추천 수량의 올림도 정수 나눗셈으로 바꿔 예전의 작은 값 빼기(1e-9)를 없앰. double은 화면 표시용 일평균과 남은 일수에만 둠
-  - 새 정의에는 오늘 경과 시간이 필요한데 C2 계약 `avgDailySales(Connection, LocalDate, int)`는 날짜만 받음 → 시그니처를 `LocalDateTime now`로 바꾸는 안을 코디네이터에게 물은 뒤 진행. 호출처는 예측 서비스와 W3 테스트의 가짜 DAO뿐
-  - main 병합 때 `docs/ai-log.md`와 AppContext import가 충돌 → 양쪽 내용을 모두 살림
-- 직접 판단하거나 고친 부분:
-  - DAO와 서비스가 같은 창 길이(14일 × 86400 + 오늘 경과 초)를 쓰도록 `SalesWindow` 하나에 둠. 서비스는 DAO가 준 일평균에 창 길이를 곱해 정수 판매 수량으로 되돌린 뒤 판정함
-  - Clock의 지금보다 뒤 시각 주문은 일평균에 넣지 않음
-  - 계획 표의 숫자(avg 2 등)를 그대로 확인하려고 예측 테스트의 시계를 자정으로 바꾸고, 오늘 판매 반영은 정오 시계 테스트로 따로 확인함
