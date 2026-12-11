@@ -1,6 +1,9 @@
 package market.app;
 
 import market.config.DbConfig;
+import market.dao.AnalyticsDao;
+import market.dao.ProductDao;
+import market.dao.jdbc.JdbcAnalyticsDao;
 import market.db.ConnectionProvider;
 import market.db.DriverManagerConnectionProvider;
 import market.db.Tx;
@@ -17,6 +20,8 @@ import market.service.SegmentService;
 import market.service.SimulatorService;
 import market.service.StatsService;
 import market.service.StockInService;
+import market.service.impl.AnalyticsServiceImpl;
+import market.service.impl.ForecastServiceImpl;
 import market.util.Clock;
 
 /**
@@ -74,9 +79,11 @@ public final class AppContext {
     this.stockIns = Placeholder.of(StockInService.class);
     this.sales = Placeholder.of(SalesService.class);
     this.simulator = Placeholder.of(SimulatorService.class);
-    // W4: 분석·예측
-    this.analytics = Placeholder.of(AnalyticsService.class);
-    this.forecast = Placeholder.of(ForecastService.class);
+    // W4: 분석·예측. 상품 DAO는 W1이 JdbcProductDao로 바꿀 때까지 자리표시자입니다(그 전에는 forecast()가 예외).
+    AnalyticsDao analyticsDao = new JdbcAnalyticsDao();
+    ProductDao productDao = Placeholder.of(ProductDao.class);
+    this.analytics = new AnalyticsServiceImpl(tx, analyticsDao, events, clock);
+    this.forecast = new ForecastServiceImpl(tx, analyticsDao, productDao, events, clock);
     // W5: 로그인
     this.auth = Placeholder.of(AuthService.class);
   }
