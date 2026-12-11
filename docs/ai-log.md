@@ -35,6 +35,12 @@
   - Tx 안에서 서비스를 다시 부르면 교착이 생길 수 있음 → 같은 스레드의 Tx 중첩을 막고 계획에 규칙으로 적음
   - CSV에서 음수가 텍스트(`'-500`)로 바뀌던 문제, CR로 시작하는 값, 실패 시 반쯤 쓴 파일 → 순수 숫자는 그대로 두고, CR도 막고, 임시 파일에 쓴 뒤 옮김
   - 빈 `tools/`·`config/`가 git에 없어 새 worktree에서 `check.sh build`가 조용히 실패하던 문제 → `check.sh`가 없는 디렉터리를 건너뛰게 고침(main)
+## 2026-12-11 디자인 세션 D2 (#8)
+- 프롬프트(요지): 계획 D2 시그니처(`SpringSpec`, `Spring`, `Animator`, `Animation`)대로 스프링 모션을 TDD로 구현
+- AI가 작성한 부분: `market.ui.motion` 4개 클래스, `SpringTest` 4개 테스트
+- 발생한 에러와 해결:
+  - 새 worktree에 빈 `tools/` 폴더가 없어 `check.sh`의 `find src test tools`가 실패하고 `set -euo pipefail` 때문에 `fmt`가 메시지 없이 종료됨 → 로컬에서 `tools/`를 만들어 진행하고 코디네이터에게 알림(main f188472에서 고쳐짐)
+- 직접 판단하거나 고친 부분: 감쇠비를 감쇠 계수 `2ζ√k`(질량 1)로 바꾸어 적분, 거리 0.0005·속도 0.005 아래면 목표에 붙여 멈춤, 한 번에 처리하는 시간을 0.25초로 제한해 창이 멈췄다 돌아와도 튀지 않게 함, 모션 줄이기에서는 `onFrame(to)`와 `onDone`만 EDT에서 한 번 호출
 
 ## 2026-12-11 코디네이터 세션 C3 (#3)
 - 프롬프트(요지): 계획 Task C3대로 7개 테이블 스키마와 기존 products 마이그레이션, 여러 번 실행해도 같은 결과
@@ -75,6 +81,28 @@
   - 다시 만들기가 이름만 같은 사용자 상품을 지움 → 이름과 설명이 모두 같을 때만 삭제
   - 다시 만들기 중간 실패 시 롤백을 확인하는 테스트가 없음 → 트리거로 일부러 실패시켜 전후 행 수가 같은지 확인
   - 결제 완료·배송 중 주문이 너무 적고 신규 고객 등급이 3명뿐 → 최근 구간 상태 비율 조정, 신규 유형 고객은 1건만 주문
+
+## 2026-12-11 기능 워커 W3 (#14, 백엔드 단계)
+- 프롬프트(요지): 계획 Task W3의 Step 1~4대로 고객 DAO·서비스와 고객 등급 규칙·서비스를 테스트부터 작성하고 AppContext에 연결하기. AnalyticsDao JDBC 구현은 W4 담당이라 등급 서비스는 가짜 DAO로 시험하기
+- AI가 작성한 부분: `JdbcCustomerDao`, `CustomerServiceImpl`, `SegmentRules`, `SegmentServiceImpl`, AppContext의 W3 두 줄, 테스트 44개(`CustomerServiceTest` 24, `SegmentServiceTest` 6, `SegmentRulesTest` 14)
+- 발생한 에러와 해결:
+  - 테스트를 먼저 작성해 컴파일 실패(오류 26개)를 확인한 뒤 구현함
+  - PMD `PreserveStackTrace`: 중복 키 오류를 `ValidationException`으로 바꿀 때 원인이 사라짐 → `initCause`로 원래 SQLException을 붙임
+  - 테스트에 넣은 전화번호 숫자 리터럴이 비밀번호 검사(`scan-secrets.sh`)에 걸림 → 다른 숫자로 바꿈
+  - `CustomerDao.insert`에 시각 인자가 없어 created_at을 DB 기본값에 맡기게 되는 문제 → 계약을 바꾸지 않고 `JdbcCustomerDao` 생성자로 `Clock`을 받아 명시적으로 넣음
+- 직접 판단하거나 고친 부분:
+  - C2 Javadoc(중복 이메일은 ConflictException)과 계획 표(ValidationException)가 어긋나 코디네이터에게 물었고, "UNIQUE 입력 중복은 입력칸을 짚는 ValidationException, 참조 중 삭제는 ConflictException" 원칙에 따라 표대로 구현하고 Javadoc 한 줄을 고침
+  - 주문 유무 검사 뒤 다른 연결이 주문을 넣는 경우에도 외래키 오류(1451)를 `ConflictException`으로 바꿔 SQL 원문이 사용자에게 가지 않게 함
+  - 테스트 커버리지 검토 에이전트 의견을 반영해 규칙 우선순위(VIP·이탈 위험이 신규보다 먼저), VIP의 R·F 경계, 값이 같은 수정, 실패 시 이벤트 미발행, 이메일·주소 길이 상한, 전화번호 형식 경계, LIKE 이스케이프 사례를 추가함
+  - 신규 규칙의 "30일 이내"는 30일 전 당일을 포함하는 것으로 정함
+  - 가상 데이터에서 NTILE(5) 점수를 임시 쿼리로 계산해 규칙을 적용해 보니 고객 120명이 VIP 36, 이탈 위험 13, 신규 20, 단골 23, 일반 28로 다섯 등급이 모두 나옴. 실제 DB 통합 테스트는 W4 병합 뒤 추가함
+## 2026-12-11 21:00 QA 세션 Q2 일부 (#17)
+- 프롬프트(요지): Q2 가운데 먼저 할 수 있는 `LedgerChecker`(SQL만으로 장부 불변식 검사)와 그 자체 테스트를 작성하고, 일부러 장부를 깨뜨린 DB에서 위반이 잡히는지 확인하기
+- AI가 작성한 부분: `test/market/gate/LedgerChecker.java`, `test/market/gate/LedgerCheckerTest.java`
+- 발생한 에러와 해결:
+  - 음수 재고를 만들려 해도 `chk_products_nonneg` CHECK 제약이 막음 → 테스트 안에서만 `ALTER CHECK … NOT ENFORCED`로 끄고 검사기가 음수를 잡는지 확인함
+  - 로컬에서 여러 세션이 같은 `shop_db_test`를 동시에 지우고 만들어, 다른 세션의 DB 테스트가 "Unknown database"나 "database exists"로 실패함 → PR 코드와 무관한 환경 경합으로 판단하고 DB 테스트를 다시 돌리거나 `MARKET_SKIP_DB_TESTS=1`로 구분해 확인함
+- 직접 판단하거나 고친 부분: 계획의 "현재 재고 = 기준 재고 + Σ 입고 확정 − Σ 취소 안 된 주문 수량"을, 상품별 역산 기준 재고(재고 − Σ 입고 확정 + Σ 취소 안 된 주문 수량)가 스냅숏 때와 같은지로 검사하도록 바꿈. 이렇게 하면 스냅숏에 이미 있던 주문·입고를 따로 빼지 않아도 됨. 스냅숏 뒤에 추가된 상품은 기준 재고가 없으므로 장부 검사에서 뺌
 
 ## 2026-12-11 기능 워커 W4 1단계 백엔드 (#15)
 - 프롬프트(요지): 계획 Task W4의 Step 1~4(테스트 → 실패 확인 → DAO·서비스 구현 → 통과 확인, AppContext 연결). W3가 쓰는 `rfm`, `avgDailySales`, `plannedIncoming`을 먼저 끝내 PR로 올리기
