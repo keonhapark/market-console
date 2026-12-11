@@ -46,6 +46,7 @@ final class TopBar extends GlassSurface {
     right.setOpaque(false);
     command = new Button(shortcutLabel(), "command", ButtonKind.GHOST);
     command.setToolTipText("명령 팔레트 열기");
+    command.getAccessibleContext().setAccessibleName("명령 팔레트 열기");
     command.addActionListener(e -> openPalette.run());
     command.setVisible(false);
     live.setVisible(false);

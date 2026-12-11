@@ -16,11 +16,14 @@ import javax.swing.JScrollPane;
 import javax.swing.JViewport;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.WindowConstants;
 import market.app.AppContext;
 import market.ui.components.Toast;
+import market.ui.components.Ui;
 import market.ui.glass.Backdrop;
+import market.ui.theme.Theme;
 
 /**
  * 앱 창의 뼈대입니다. 왼쪽 사이드바, 오른쪽 콘텐츠, 콘텐츠 위에 떠 있는 유리 상단바로 되어 있습니다.
@@ -34,6 +37,12 @@ import market.ui.glass.Backdrop;
  * <p>창({@link #frame()})은 처음 필요할 때 만듭니다. 그래서 화면이 없는 환경(테스트)에서도 셸을 만들고 화면 전환을 시험할 수 있습니다.
  */
 public final class AppShell {
+
+  /**
+   * 화면 view에 이 클라이언트 속성을 true로 두면 셸이 바깥 스크롤을 쓰지 않고 화면 높이를 창에 맞춥니다. 표({@code DataTable})처럼 자기 스크롤이
+   * 있는 화면에 씁니다: {@code view.putClientProperty(AppShell.FILL_VIEWPORT, true)}.
+   */
+  public static final String FILL_VIEWPORT = "market.shell.fillViewport";
 
   /** 이 너비(px) 미만이면 사이드바를 접습니다. */
   public static final int COLLAPSE_BELOW = 1100;
@@ -55,6 +64,7 @@ public final class AppShell {
   private final Timer glassRefresh;
   private JFrame frame;
   private boolean autoCollapsed;
+  private Boolean lastWide;
 
   /**
    * 셸을 만듭니다. 창은 아직 만들지 않습니다. EDT에서 부릅니다.
@@ -68,7 +78,7 @@ public final class AppShell {
     this.router = new Router(registry);
     this.sidebar = new Sidebar(registry.ordered(), this::navigate);
     this.topBar = new TopBar(content, this::openCommandPalette);
-    ViewHolder holder = new ViewHolder(router.view());
+    ViewHolder holder = new ViewHolder(router.view(), BAR_MARGIN + TopBar.HEIGHT + 8);
     holder.setBorder(
         BorderFactory.createEmptyBorder(
             BAR_MARGIN + TopBar.HEIGHT + CONTENT_PAD - 8, CONTENT_PAD, CONTENT_PAD, CONTENT_PAD));
@@ -93,12 +103,21 @@ public final class AppShell {
         new Timer(
             500,
             e -> {
-              if (scroll.getViewport().getViewPosition().y > 0) {
+              if (root.isShowing() && scroll.getViewport().getViewPosition().y > 0) {
                 topBar.setDirty();
               }
             });
-    glassRefresh.start();
     Toast.setHost(stage);
+    // 테마를 바꾸면 창 트리 밖에 있는(지금 보이지 않는) 화면도 새 모양으로 바꿉니다.
+    Theme.addListener(this::updateHiddenPages);
+  }
+
+  private void updateHiddenPages() {
+    for (Page p : registry.pages()) {
+      if (p != router.current()) {
+        SwingUtilities.updateComponentTreeUI(p.view());
+      }
+    }
   }
 
   /** 서비스 조립입니다. */
@@ -149,6 +168,7 @@ public final class AppShell {
    * @throws IllegalArgumentException 등록되지 않은 id면
    */
   public void navigate(String pageId) {
+    commandHook.close();
     router.navigate(pageId);
   }
 
@@ -179,12 +199,12 @@ public final class AppShell {
   }
 
   /**
-   * 상단바 오른쪽의 LIVE 표시를 바꿉니다. 시뮬레이터가 씁니다.
+   * 상단바 오른쪽의 LIVE 표시를 바꿉니다. 시뮬레이터가 씁니다. 어느 스레드에서 불러도 EDT에서 반영합니다.
    *
    * @param textOrNull 표시할 글자(예: "LIVE · 2배속"). null이면 숨깁니다
    */
   public void setLiveIndicator(String textOrNull) {
-    topBar.setLive(textOrNull);
+    Ui.onEdt(() -> topBar.setLive(textOrNull));
   }
 
   /** 토스트를 띄울 레이어드 패널입니다. */
@@ -217,15 +237,21 @@ public final class AppShell {
     topBar.setDirty();
   }
 
-  /** 창 너비에 따라 사이드바를 접거나 폅니다. 사용자가 직접 접었다면 넓어져도 그대로 둡니다. */
+  /** 창 너비가 1100px 경계를 넘을 때 사이드바를 접거나 폅니다. 사용자가 직접 접었다면 넓어져도 그대로 두고, 좁은 창에서 직접 펼친 것도 그대로 둡니다. */
   void applyResponsive(int width) {
     if (width <= 0) {
       return;
     }
-    if (width < COLLAPSE_BELOW && !sidebar.isCollapsed()) {
+    // 경계를 넘을 때만 반응합니다. 그래야 좁은 창에서도 사용자가 직접 펼 수 있습니다.
+    boolean wide = width >= COLLAPSE_BELOW;
+    if (lastWide != null && wide == lastWide) {
+      return;
+    }
+    lastWide = wide;
+    if (!wide && !sidebar.isCollapsed()) {
       autoCollapsed = true;
       sidebar.setCollapsed(true);
-    } else if (width >= COLLAPSE_BELOW && autoCollapsed) {
+    } else if (wide && autoCollapsed) {
       autoCollapsed = false;
       sidebar.setCollapsed(false);
     }
@@ -249,6 +275,18 @@ public final class AppShell {
 
     Root() {
       super(new BorderLayout());
+    }
+
+    @Override
+    public void addNotify() {
+      super.addNotify();
+      glassRefresh.start();
+    }
+
+    @Override
+    public void removeNotify() {
+      glassRefresh.stop();
+      super.removeNotify();
     }
 
     @Override
@@ -284,14 +322,38 @@ public final class AppShell {
     }
   }
 
-  /** 화면을 뷰포트 너비에 맞추고, 높이가 넘치면 세로로만 스크롤하게 하는 감싸개입니다. */
+  /**
+   * 화면을 뷰포트 너비에 맞추고, 높이가 넘치면 세로로만 스크롤하게 하는 감싸개입니다. 화면 view에 {@link #FILL_VIEWPORT} 속성이 true면 높이도
+   * 뷰포트에 맞춥니다(표처럼 자기 스크롤이 있는 화면).
+   */
   private static final class ViewHolder extends JPanel implements Scrollable {
     private static final long serialVersionUID = 1L;
+    private final JComponent view;
+    private final int coveredTop;
 
-    ViewHolder(JComponent view) {
+    ViewHolder(JComponent view, int coveredTop) {
       super(new BorderLayout());
+      this.view = view;
+      this.coveredTop = coveredTop;
       setOpaque(false);
       add(view, BorderLayout.CENTER);
+    }
+
+    @Override
+    public void scrollRectToVisible(Rectangle r) {
+      // 위쪽은 유리 상단바가 덮고 있으므로, 초점을 받은 칸이 그 밑에 숨지 않게 여유를 둡니다.
+      super.scrollRectToVisible(
+          new Rectangle(r.x, r.y - coveredTop, r.width, r.height + coveredTop));
+    }
+
+    private boolean fills() {
+      for (java.awt.Component c : view.getComponents()) {
+        if (c instanceof JComponent jc
+            && Boolean.TRUE.equals(jc.getClientProperty(FILL_VIEWPORT))) {
+          return true;
+        }
+      }
+      return false;
     }
 
     @Override
@@ -316,7 +378,8 @@ public final class AppShell {
 
     @Override
     public boolean getScrollableTracksViewportHeight() {
-      return getParent() instanceof JViewport vp && vp.getHeight() > getPreferredSize().height;
+      return fills()
+          || getParent() instanceof JViewport vp && vp.getHeight() > getPreferredSize().height;
     }
   }
 }

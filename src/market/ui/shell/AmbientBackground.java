@@ -16,6 +16,9 @@ final class AmbientBackground extends JComponent {
 
   private static final long serialVersionUID = 1L;
 
+  /** 캐시를 실제 크기보다 이만큼 크게 그립니다. */
+  private static final int SLACK = 256;
+
   private transient BufferedImage cache;
   private Color cachedAccent;
   private boolean cachedDark;
@@ -32,12 +35,15 @@ final class AmbientBackground extends JComponent {
       return;
     }
     Tokens t = Theme.tokens();
+    // 사이드바가 움직이는 동안 크기가 프레임마다 바뀌므로, 넉넉한 크기로 한 번 그려 두고 더 커질 때만 다시 그립니다.
     if (cache == null
-        || cache.getWidth() != w
-        || cache.getHeight() != h
+        || cache.getWidth() < w
+        || cache.getHeight() < h
+        || cache.getWidth() > w + 2 * SLACK
+        || cache.getHeight() > h + 2 * SLACK
         || !t.accent().equals(cachedAccent)
         || Theme.isDark() != cachedDark) {
-      cache = render(w, h, t);
+      cache = render(w + SLACK, h + SLACK, t);
       cachedAccent = t.accent();
       cachedDark = Theme.isDark();
     }

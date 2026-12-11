@@ -4,6 +4,7 @@ import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,11 +71,12 @@ public final class Router {
     Page prev = current;
     BufferedImage snapshot = prev == null ? null : stage.snapshot();
     if (prev != null) {
-      prev.onHide();
+      runPageCallback(prev::onHide);
     }
     current = next;
     stage.show(next.view(), snapshot);
-    next.onShow();
+    // 화면 코드가 예외를 던져도 전환은 끝까지 진행합니다(오류는 전역 처리기로 알립니다).
+    runPageCallback(next::onShow);
     for (Consumer<Page> l : listeners) {
       l.accept(next);
     }
@@ -82,6 +84,20 @@ public final class Router {
       anim.cancel();
     }
     anim = Animator.animate(0, 1, SpringSpec.SNAPPY, stage::setProgress, () -> stage.finish());
+  }
+
+  /** 화면 콜백을 실행하고, 예외가 나면 전역 예외 처리기(오류 토스트)로 넘깁니다. */
+  private static void runPageCallback(Runnable r) {
+    try {
+      r.run();
+    } catch (RuntimeException e) { // NOPMD: 화면 코드의 어떤 예외도 화면 전환을 막지 않게 합니다
+      Thread.UncaughtExceptionHandler h = Thread.getDefaultUncaughtExceptionHandler();
+      if (h != null) {
+        h.uncaughtException(Thread.currentThread(), e);
+      } else {
+        throw e;
+      }
+    }
   }
 
   /** 현재 화면과, 전환 중이면 사라지는 이전 화면의 그림을 겹쳐 그립니다. */
@@ -115,13 +131,26 @@ public final class Router {
       repaint();
     }
 
+    /** 지금 보이는 부분만 장치 배율로 찍습니다(긴 화면에서도 작고, 고해상도 화면에서도 선명). */
     BufferedImage snapshot() {
-      if (getWidth() <= 0 || getHeight() <= 0) {
+      Rectangle vis = getVisibleRect();
+      if (vis.width <= 0 || vis.height <= 0) {
         return null;
       }
-      BufferedImage img = new BufferedImage(getWidth(), getHeight(), BufferedImage.TYPE_INT_ARGB);
+      double scale =
+          getGraphicsConfiguration() == null
+              ? 1
+              : getGraphicsConfiguration().getDefaultTransform().getScaleX();
+      BufferedImage img =
+          new BufferedImage(
+              (int) Math.ceil(vis.width * scale),
+              (int) Math.ceil(vis.height * scale),
+              BufferedImage.TYPE_INT_ARGB);
       Graphics2D g = img.createGraphics();
       try {
+        g.scale(scale, scale);
+        g.translate(-vis.x, -vis.y);
+        g.setClip(vis);
         paintChildren(g);
       } finally {
         g.dispose();
@@ -142,7 +171,9 @@ public final class Router {
           // 이전 화면은 진행의 앞쪽 절반 동안 흐려집니다.
           float out = (float) Math.max(0, 1 - p * 2);
           g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, out));
-          g.drawImage(leaving, 0, 0, null);
+          // 이전 화면 그림은 지금 보이는 자리에 놓습니다(새 화면은 맨 위부터 보이므로).
+          Rectangle vis = getVisibleRect();
+          g.drawImage(leaving, vis.x, vis.y, vis.width, vis.height, null);
         }
         g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) p));
         g.translate(0, (1 - p) * ENTER_OFFSET);

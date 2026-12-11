@@ -147,7 +147,9 @@ table.setEmptyState(new EmptyState("package", "상품이 없습니다", "새 상
 
 1. `market.ui.pages.<기능>`에 `Page`를 구현합니다. `view()`는 같은 인스턴스를 계속 돌려줍니다.
 2. `onShow()`에서 `Ui.async`로 데이터를 불러오고 이벤트를 구독합니다. `onHide()`에서 구독을 해제합니다.
-3. `Pages.registerAll`에 한 줄을 더합니다: `r.register(new ProductsPage(ctx));`. 같은 묶음 안에서는 등록 순서가 사이드바 순서입니다.
+3. `Pages.registerAll`에 한 줄을 더합니다: `r.register(new ProductsPage(ctx));`. 같은 묶음 안에서는 등록 순서가 사이드바 순서입니다. 사이드바 메뉴는 셸을 만들 때 정해지므로 `Pages.registerAll`은 `new AppShell(...)`보다 먼저 부릅니다.
+4. 표(`DataTable`)처럼 자기 스크롤이 있는 화면은 `view.putClientProperty(AppShell.FILL_VIEWPORT, true)`를 둡니다. 그러면 셸이 바깥 스크롤을 쓰지 않고 화면 높이를 창에 맞춥니다(스크롤바가 두 겹으로 생기지 않습니다).
+5. `onShow`·`onHide`에서 예외가 나도 화면 전환은 끝까지 진행되고, 예외는 전역 처리기(오류 토스트)로 갑니다.
 
 ```java
 public final class ProductsPage implements Page {
@@ -175,12 +177,15 @@ public final class ProductsPage implements Page {
 | `AppShell.frame()` | 앱 창(`JFrame`)입니다. 1440×900(화면보다 크면 줄임), 최소 960×640입니다 |
 | `AppShell.setCommandPalette(Supplier<JComponent> factory)` | Ctrl+K(맥은 ⌘K)와 상단바 단추로 여는 명령 팔레트를 붙입니다. 열 때마다 팩토리로 새로 만들어 화면 위쪽 가운데의 유리 패널(`GlassStyle.PANEL`)에 띄웁니다. 뒤를 누르거나 Esc를 누르면 닫힙니다 |
 | `CommandHook.closeFrom(Component inside)` | 팔레트 안에서 항목을 고른 뒤 팔레트를 닫습니다. `AppShell.openCommandPalette()`, `closeCommandPalette()`도 있습니다 |
-| `AppShell.setLiveIndicator(String textOrNull)` | 상단바 오른쪽 LIVE 표시입니다(깜박이는 빨간 점). null이면 숨깁니다 |
+| `AppShell.setLiveIndicator(String textOrNull)` | 상단바 오른쪽 LIVE 표시입니다(깜박이는 빨간 점). null이면 숨깁니다. 어느 스레드에서 불러도 됩니다 |
+| `AppShell.FILL_VIEWPORT` | 화면 view의 클라이언트 속성 이름입니다. true면 화면 높이를 창에 맞춥니다(자기 스크롤이 있는 화면용) |
 | `AppShell.toastHost()` | 토스트가 뜨는 레이어드 패널입니다. 셸을 만들면 `Toast.setHost`로 등록됩니다 |
 | `GlobalErrorHandler.install(AppShell)` | 잡히지 않은 예외(EDT 포함)를 로그에 남기고 오류 토스트로 알립니다. 앱은 계속 동작합니다. 같은 문구가 1.5초 안에 반복되면 한 번만 띄웁니다 |
 
 ### 배치와 동작
 
 - 상단바는 콘텐츠 위에 떠 있는 유리(`GlassStyle.BAR`)이고, 콘텐츠는 그 아래로 스크롤됩니다. 콘텐츠 층이 `Backdrop`이고 그 밑에 `AmbientBackground`(포인트 색이 옅게 번진 배경)가 깔립니다. 스크롤하면 상단바 유리를 다시 그리고, 스크롤된 동안에는 0.5초마다 다시 그려 데이터 갱신도 비치게 합니다.
-- 화면 본문은 뷰포트 너비에 맞춰 늘어나고, 높이가 넘치면 세로로만 스크롤됩니다. 위쪽에 상단바 높이만큼 여백이 있습니다.
+- 화면 본문은 뷰포트 너비에 맞춰 늘어나고, 높이가 넘치면 세로로만 스크롤됩니다. 위쪽에 상단바 높이만큼 여백이 있고, Tab으로 초점을 옮겨 자동 스크롤될 때도 초점 칸이 상단바 밑에 숨지 않습니다.
+- 창 너비가 1100px 아래로 내려가면 사이드바를 접고, 다시 넘어가면 폅니다. 경계를 넘을 때만 반응하므로 좁은 창에서도 직접 펼칠 수 있습니다. 메뉴가 사이드바보다 길면 휠로 스크롤됩니다.
+- 명령 팔레트는 Tab이 팔레트 안에서만 돌고, 닫으면 열기 전 초점 자리로 돌아갑니다. 화면을 옮기면 닫힙니다.
 - 사이드바는 펼침 240px과 접힘 72px을 스프링으로 오갑니다. 창 너비가 1100px 미만이면 저절로 접히고 다시 넓어지면 펼쳐집니다. 사용자가 아래 단추로 직접 접었다면 넓어져도 그대로 둡니다. 접히면 아이콘에 마우스를 올렸을 때 화면 이름이 툴팁으로 보입니다. 위아래 화살표와 Enter로도 고를 수 있습니다.

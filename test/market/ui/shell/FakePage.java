@@ -4,7 +4,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 
 /** 테스트용 화면입니다. onShow·onHide 호출 횟수를 셉니다. */
-final class FakePage implements Page {
+class FakePage implements Page {
   final String id;
   final NavGroup group;
   final JLabel view;

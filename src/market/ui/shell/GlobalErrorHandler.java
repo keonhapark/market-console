@@ -19,6 +19,8 @@ public final class GlobalErrorHandler implements Thread.UncaughtExceptionHandler
   private final AppShell shell;
   private String lastMessage;
   private long lastAt;
+  private volatile String lastLogKey;
+  private volatile long lastLogAt;
 
   private GlobalErrorHandler(AppShell shell) {
     this.shell = shell;
@@ -38,7 +40,15 @@ public final class GlobalErrorHandler implements Thread.UncaughtExceptionHandler
 
   @Override
   public void uncaughtException(Thread t, Throwable e) {
-    LOG.log(Level.SEVERE, "처리되지 않은 예외(" + t.getName() + ")", e);
+    // 그리기 중 예외처럼 같은 곳에서 계속 나는 예외는 짧은 시간 안에는 한 번만 로그에 남깁니다.
+    StackTraceElement[] st = e.getStackTrace();
+    String key = e.getClass().getName() + (st.length > 0 ? "@" + st[0] : "");
+    long nowLog = System.currentTimeMillis();
+    if (!key.equals(lastLogKey) || nowLog - lastLogAt >= REPEAT_MS) {
+      LOG.log(Level.SEVERE, "처리되지 않은 예외(" + t.getName() + ")", e);
+      lastLogKey = key;
+      lastLogAt = nowLog;
+    }
     String msg = Ui.messageFor(e);
     Ui.onEdt(() -> {
       long now = System.currentTimeMillis();
@@ -47,7 +57,11 @@ public final class GlobalErrorHandler implements Thread.UncaughtExceptionHandler
       }
       lastMessage = msg;
       lastAt = now;
-      Toast.error(shell.toastHost(), msg);
+      try {
+        Toast.error(shell.toastHost(), msg);
+      } catch (RuntimeException toastFailure) { // NOPMD: 알림이 실패해도 처리기가 다시 예외를 내지 않게 합니다
+        LOG.log(Level.WARNING, "오류 토스트를 띄우지 못했습니다", toastFailure);
+      }
     });
   }
 }

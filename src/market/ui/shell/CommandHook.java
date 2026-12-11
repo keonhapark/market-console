@@ -7,10 +7,12 @@ import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
+import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javax.swing.AbstractAction;
 import javax.swing.InputMap;
@@ -44,6 +46,7 @@ public final class CommandHook {
   private final JLayeredPane stage;
   private final Backdrop backdrop;
   private Supplier<JComponent> factory;
+  private Component focusBefore;
   private Scrim scrim;
   private GlassSurface panel;
   private double offset;
@@ -68,21 +71,19 @@ public final class CommandHook {
     im.put(KeyStroke.getKeyStroke(KeyEvent.VK_K, menu), OPEN);
     im.put(KeyStroke.getKeyStroke(KeyEvent.VK_K, KeyEvent.CTRL_DOWN_MASK), OPEN);
     im.put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), CLOSE);
-    keyRoot.getActionMap().put(OPEN, action(this::toggle));
-    keyRoot
-        .getActionMap()
-        .put(
-            CLOSE,
-            action(() -> {
-              if (isOpen()) {
-                close();
-              }
-            }));
+    // 해당 없을 때는 꺼진 액션이라 키를 가로채지 않습니다(같은 창의 다른 Esc 동작이 그대로 동작).
+    keyRoot.getActionMap().put(OPEN, action(this::toggle, this::hasFactory));
+    keyRoot.getActionMap().put(CLOSE, action(this::close, this::isOpen));
   }
 
-  private static AbstractAction action(Runnable r) {
+  private static AbstractAction action(Runnable r, BooleanSupplier when) {
     return new AbstractAction() {
       private static final long serialVersionUID = 1L;
+
+      @Override
+      public boolean isEnabled() {
+        return when.getAsBoolean();
+      }
 
       @Override
       public void actionPerformed(java.awt.event.ActionEvent e) {
@@ -129,7 +130,10 @@ public final class CommandHook {
             close();
           }
         });
+    focusBefore = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
     panel = new GlassSurface(backdrop, GlassStyle.PANEL, 18);
+    // Tab이 팔레트 밖(덮개 뒤 화면)으로 빠져나가지 않게 합니다.
+    panel.setFocusCycleRoot(true);
     panel.setLayout(new BorderLayout());
     panel.add(content, BorderLayout.CENTER);
     panel.putClientProperty(CommandHook.class, this);
@@ -155,6 +159,12 @@ public final class CommandHook {
     stage.repaint();
     if (anim != null) {
       anim.cancel();
+    }
+    // 열기 전 초점 자리로 돌려줍니다.
+    Component back = focusBefore;
+    focusBefore = null;
+    if (back != null && back.isShowing()) {
+      back.requestFocusInWindow();
     }
   }
 

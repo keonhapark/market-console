@@ -55,4 +55,24 @@ class ResponsiveTest {
     resize(shell, 1500);
     assertEquals(Sidebar.COLLAPSED, settledWidth(shell, Sidebar.COLLAPSED));
   }
+
+  @Test
+  void userCanExpandInNarrowWindow() throws Exception {
+    AtomicReference<AppShell> ref = new AtomicReference<>();
+    SwingUtilities.invokeAndWait(() -> {
+      PageRegistry r = new PageRegistry();
+      r.register(new FakePage("a", NavGroup.OPERATIONS));
+      ref.set(new AppShell(null, r));
+    });
+    AppShell shell = ref.get();
+    resize(shell, 1000);
+    assertEquals(Sidebar.COLLAPSED, settledWidth(shell, Sidebar.COLLAPSED));
+
+    // 좁은 창에서 직접 펼치면, 다시 레이아웃해도(같은 너비, 조금 다른 너비) 접히지 않습니다.
+    SwingUtilities.invokeAndWait(() -> shell.sidebar().setCollapsed(false));
+    resize(shell, 1000);
+    resize(shell, 980);
+    assertEquals(Sidebar.EXPANDED, settledWidth(shell, Sidebar.EXPANDED));
+    assertTrue(!shell.sidebar().isCollapsed());
+  }
 }

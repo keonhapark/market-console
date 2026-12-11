@@ -44,6 +44,51 @@ class RouterTest {
   }
 
   @Test
+  void pageCallbackErrorDoesNotBlockNavigation() throws Exception {
+    Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+    List<Throwable> reported = new ArrayList<>();
+    Thread.setDefaultUncaughtExceptionHandler((t, e) -> reported.add(e));
+    try {
+      SwingUtilities.invokeAndWait(() -> {
+        PageRegistry r = new PageRegistry();
+        FakePage broken =
+            new FakePage("broken", NavGroup.OPERATIONS) {
+              @Override
+              public void onShow() {
+                super.onShow();
+                throw new IllegalStateException("onShow 실패");
+              }
+
+              @Override
+              public void onHide() {
+                super.onHide();
+                throw new IllegalStateException("onHide 실패");
+              }
+            };
+        FakePage ok = new FakePage("ok", NavGroup.OPERATIONS);
+        r.register(broken);
+        r.register(ok);
+        Router router = new Router(r);
+        List<String> seen = new ArrayList<>();
+        router.addListener(p -> seen.add(p.id()));
+
+        router.navigate("broken");
+        assertSame(broken, router.current());
+        assertEquals(List.of("broken"), seen);
+
+        // onHide가 실패해도 다른 화면으로 떠날 수 있습니다.
+        router.navigate("ok");
+        assertSame(ok, router.current());
+        assertTrue(SwingUtilities.isDescendingFrom(ok.view, router.view()));
+        assertEquals(List.of("broken", "ok"), seen);
+      });
+      assertEquals(2, reported.size());
+    } finally {
+      Thread.setDefaultUncaughtExceptionHandler(before);
+    }
+  }
+
+  @Test
   void registryRejectsDuplicateAndOrdersByGroup() {
     PageRegistry r = new PageRegistry();
     r.register(new FakePage("settings", NavGroup.SYSTEM));

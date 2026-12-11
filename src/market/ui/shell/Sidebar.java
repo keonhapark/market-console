@@ -52,6 +52,7 @@ public final class Sidebar extends JComponent {
   private String activeId;
   private String hoverId;
   private boolean collapsed;
+  private int scrollY;
   private double width = EXPANDED;
   private transient Animation anim;
   private final transient List<Runnable> widthListeners = new ArrayList<>();
@@ -115,6 +116,14 @@ public final class Sidebar extends JComponent {
           }
         };
     addMouseListener(mouse);
+    // 화면이 많거나 창이 낮아 메뉴가 넘치면 휠로 스크롤합니다.
+    addMouseWheelListener(e -> {
+      int next = Math.max(0, Math.min(maxScroll(), scrollY + e.getUnitsToScroll() * 8));
+      if (next != scrollY) {
+        scrollY = next;
+        repaint();
+      }
+    });
     addMouseMotionListener(mouse);
     bindKeys();
     updateAccessibleName();
@@ -162,6 +171,7 @@ public final class Sidebar extends JComponent {
     String from = hoverId != null ? hoverId : activeId;
     int i = from == null ? -1 : ids.indexOf(from);
     hoverId = ids.get(Math.floorMod(i + dir, ids.size()));
+    reveal(hoverId);
     updateAccessibleName();
     repaint();
   }
@@ -212,13 +222,16 @@ public final class Sidebar extends JComponent {
       return;
     }
     collapsed = c;
-    if (anim != null) {
-      anim.cancel();
+    double target = c ? COLLAPSED : EXPANDED;
+    if (anim != null && anim.isRunning()) {
+      // 연타해도 지금 속도를 이어받아 방향만 틉니다.
+      anim.retarget(target);
+      return;
     }
     anim =
         Animator.animate(
             width,
-            c ? COLLAPSED : EXPANDED,
+            target,
             SpringSpec.SNAPPY,
             v -> {
               width = v;
@@ -253,13 +266,42 @@ public final class Sidebar extends JComponent {
     return null;
   }
 
-  private String pageAt(int y) {
+  private String pageAt(int screenY) {
+    if (screenY < BRAND_H || screenY >= menuLimit()) {
+      return null; // 머리(로고)나 접기 단추 영역
+    }
+    int y = screenY + scrollY;
     for (Entry e : entries) {
       if (e.page() != null && y >= e.y() && y < e.y() + e.h()) {
         return e.page().id();
       }
     }
     return null;
+  }
+
+  /** 메뉴를 그릴 수 있는 아래 한계(접기 단추 위)입니다. */
+  private int menuLimit() {
+    return getHeight() - toggleHeight();
+  }
+
+  /** 메뉴가 넘칠 때 스크롤할 수 있는 최대 거리입니다. */
+  private int maxScroll() {
+    int bottom = entries.isEmpty() ? 0 : entries.get(entries.size() - 1).y() + ITEM_H + 8;
+    return Math.max(0, bottom - menuLimit());
+  }
+
+  /** 키보드로 고른 메뉴가 보이도록 스크롤합니다. */
+  private void reveal(String id) {
+    for (Entry e : entries) {
+      if (e.page() != null && e.page().id().equals(id)) {
+        if (e.y() - scrollY < BRAND_H) {
+          scrollY = Math.max(0, e.y() - BRAND_H - GROUP_H);
+        } else if (e.y() + e.h() - scrollY > menuLimit()) {
+          scrollY = Math.min(maxScroll(), e.y() + e.h() - menuLimit() + 8);
+        }
+        return;
+      }
+    }
   }
 
   private static int toggleHeight() {
@@ -297,12 +339,21 @@ public final class Sidebar extends JComponent {
       g.fillRect(getWidth() - 1, 0, 1, getHeight());
       double open = openness();
       paintBrand(g, t, open);
-      for (Entry e : entries) {
-        if (e.page() == null) {
-          paintGroup(g, t, e, open);
-        } else {
-          paintItem(g, t, e, open);
+      // 메뉴는 로고 아래와 접기 단추 위 사이에만 그리고, 넘치면 스크롤한 만큼 올립니다.
+      scrollY = Math.min(scrollY, maxScroll());
+      Graphics2D menu = (Graphics2D) g.create();
+      try {
+        menu.clipRect(0, BRAND_H, getWidth(), Math.max(0, menuLimit() - BRAND_H));
+        menu.translate(0, -scrollY);
+        for (Entry e : entries) {
+          if (e.page() == null) {
+            paintGroup(menu, t, e, open);
+          } else {
+            paintItem(menu, t, e, open);
+          }
         }
+      } finally {
+        menu.dispose();
       }
       paintToggle(g, t, open);
     } finally {
