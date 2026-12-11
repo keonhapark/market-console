@@ -19,7 +19,7 @@ public record SpringSpec(double stiffness, double damping) {
 
   /** 강성과 감쇠비는 양수여야 합니다. */
   public SpringSpec {
-    if (!(stiffness > 0) || !(damping > 0)) {
+    if (Double.isNaN(stiffness) || stiffness <= 0 || Double.isNaN(damping) || damping <= 0) {
       throw new IllegalArgumentException("강성과 감쇠비는 0보다 커야 합니다");
     }
   }
