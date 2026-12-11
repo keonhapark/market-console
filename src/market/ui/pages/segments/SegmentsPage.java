@@ -220,7 +220,8 @@ public final class SegmentsPage implements Page {
   /** 등급과 요약을 다시 불러옵니다. */
   void reload() {
     int mine = ++seq;
-    table.setLoading(true);
+    // 이미 불러온 결과가 있으면 로딩 표시 없이 갱신합니다(시뮬레이터가 주문을 계속 넣어도 깜박이지 않게).
+    table.setLoading(all.isEmpty());
     Ui.async(
         () -> new Loaded(service.segments(), service.summary()),
         loaded -> {

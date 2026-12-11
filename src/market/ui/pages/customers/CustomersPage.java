@@ -202,7 +202,8 @@ public final class CustomersPage implements Page {
   void reload() {
     int seq = ++listSeq;
     String q = keyword;
-    table.setLoading(true);
+    // 이미 보이는 목록이 있으면 로딩 표시 없이 조용히 갱신합니다(이벤트가 잦아도 깜박이지 않게).
+    table.setLoading(table.rows().isEmpty());
     Ui.async(
         () -> q.isEmpty() ? customers.list() : customers.search(q),
         rows -> {
@@ -247,6 +248,7 @@ public final class CustomersPage implements Page {
       recentCards.show(recentBody, "hint");
     } else if (!id.equals(recentFor)) {
       recentFor = id;
+      recentTable.setRows(List.of()); // 이전 고객의 주문이 잠깐 보이지 않게 비웁니다
       reloadRecent();
     }
   }
@@ -259,7 +261,7 @@ public final class CustomersPage implements Page {
     }
     int seq = ++recentSeq;
     recentCards.show(recentBody, "list");
-    recentTable.setLoading(true);
+    recentTable.setLoading(recentTable.rows().isEmpty());
     Ui.async(
         () -> orders.search(new OrderQuery(null, null, null, id, RECENT_ORDERS)),
         rows -> {
@@ -404,6 +406,7 @@ public final class CustomersPage implements Page {
   @Override
   public void onShow() {
     reload();
+    reloadRecent(); // 숨겨진 동안 바뀐 주문을 반영합니다
     unsubscribe();
     unsubCustomers = events.subscribe(CustomersChanged.class, e -> Ui.onEdt(this::reload));
     unsubOrders = events.subscribe(OrdersChanged.class, e -> Ui.onEdt(this::reloadRecent));

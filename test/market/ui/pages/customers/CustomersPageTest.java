@@ -186,6 +186,12 @@ class CustomersPageTest {
     OrderQuery q = orders.queries.get(orders.queries.size() - 1);
     assertEquals(2, q.customerId());
     assertEquals(CustomersPage.RECENT_ORDERS, q.limit());
+    int queried = orders.queries.size();
+    onEdt(() -> {
+      p.onHide();
+      p.onShow();
+    });
+    await("다시 보일 때 최근 주문 갱신", () -> orders.queries.size() > queried);
     onEdt(() -> p.table().table().clearSelection());
     assertEquals("hint", p.recentCard());
     onEdt(p::onHide);
