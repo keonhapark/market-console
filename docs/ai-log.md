@@ -35,6 +35,12 @@
   - Tx 안에서 서비스를 다시 부르면 교착이 생길 수 있음 → 같은 스레드의 Tx 중첩을 막고 계획에 규칙으로 적음
   - CSV에서 음수가 텍스트(`'-500`)로 바뀌던 문제, CR로 시작하는 값, 실패 시 반쯤 쓴 파일 → 순수 숫자는 그대로 두고, CR도 막고, 임시 파일에 쓴 뒤 옮김
   - 빈 `tools/`·`config/`가 git에 없어 새 worktree에서 `check.sh build`가 조용히 실패하던 문제 → `check.sh`가 없는 디렉터리를 건너뛰게 고침(main)
+## 2026-12-11 디자인 세션 D2 (#8)
+- 프롬프트(요지): 계획 D2 시그니처(`SpringSpec`, `Spring`, `Animator`, `Animation`)대로 스프링 모션을 TDD로 구현
+- AI가 작성한 부분: `market.ui.motion` 4개 클래스, `SpringTest` 4개 테스트
+- 발생한 에러와 해결:
+  - 새 worktree에 빈 `tools/` 폴더가 없어 `check.sh`의 `find src test tools`가 실패하고 `set -euo pipefail` 때문에 `fmt`가 메시지 없이 종료됨 → 로컬에서 `tools/`를 만들어 진행하고 코디네이터에게 알림(main f188472에서 고쳐짐)
+- 직접 판단하거나 고친 부분: 감쇠비를 감쇠 계수 `2ζ√k`(질량 1)로 바꾸어 적분, 거리 0.0005·속도 0.005 아래면 목표에 붙여 멈춤, 한 번에 처리하는 시간을 0.25초로 제한해 창이 멈췄다 돌아와도 튀지 않게 함, 모션 줄이기에서는 `onFrame(to)`와 `onDone`만 EDT에서 한 번 호출
 
 ## 2026-12-11 디자인 세션 D1 (#7)
 - 프롬프트(요지): 계획 D1 시그니처대로 테마·글꼴·아이콘 구현, 제출 용량 때문에 Pretendard 서브셋, material-color-utilities 포함 방식 결정, Lucide 아이콘과 라이선스 기록
