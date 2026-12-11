@@ -38,6 +38,8 @@ final class TopBar extends GlassSurface {
 
   TopBar(Backdrop backdrop, Runnable openPalette) {
     super(backdrop, GlassStyle.BAR, 16);
+    // 뒤가 스크롤로 계속 바뀌는 상단바는 캡처하지 않고 반투명 판으로 그려 깜박임을 없앱니다.
+    setStaticFill(true);
     setLayout(new BorderLayout());
     JPanel inner = new JPanel(new BorderLayout());
     inner.setOpaque(false);
