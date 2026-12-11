@@ -39,3 +39,86 @@
 | `GlassRenderer.render(Backdrop, Rectangle area, Shape shape, double scale, GlassStyle)` | 유리 이미지 한 장(틴트 전)을 돌려줍니다. 보통은 `GlassSurface`만 쓰면 됩니다 | |
 
 `Backdrop`이 `Component`이면 `GlassSurface`가 자기 위치를 그 컴포넌트 좌표로 바꿔 넘깁니다. 아니면 부모 좌표를 그대로 씁니다.
+
+## 공용 컴포넌트 (`market.ui.components`)
+
+모든 컴포넌트는 색을 그릴 때마다 `Theme.tokens()`에서 읽으므로 테마가 바뀌어도 따로 처리할 일이 없습니다. 화면에서 DB를 부를 때는 반드시 `Ui.async`를 씁니다.
+
+![라이트](snapshots/d4-components-light.png)
+![다크](snapshots/d4-components-dark.png)
+
+### EDT와 알림
+
+| API | 설명 | 예시 |
+|---|---|---|
+| `Ui.async(Supplier<T> work, Consumer<T> onSuccess)` | 백그라운드에서 실행하고 결과를 EDT로 넘깁니다. 실패하면 `AppException`은 그 메시지로, 그 밖의 예외는 "알 수 없는 오류가 발생했습니다"로 오류 토스트를 띄웁니다 | `Ui.async(() -> dao.find(q), table::setRows);` |
+| `Ui.onEdt(Runnable)` | EDT에서 실행합니다. 이미 EDT이면 바로 실행합니다 | |
+| `Ui.messageFor(Throwable)` | 예외를 사용자에게 보여 줄 문구로 바꿉니다 | |
+| `Toast.success/error/info(Component anchor, String msg)` | 아래 가운데에 유리 알림을 띄웁니다. 스프링으로 올라오고 3초 뒤 사라지며 여러 개면 위로 쌓입니다. anchor가 null이면 `Toast.setHost`로 정한 패널이나 활성 창에 띄웁니다 | `Toast.success(this, "상품을 저장했습니다");` |
+| `Toast.setHost(JLayeredPane)`, `Toast.showing(JLayeredPane)` | 셸이 기본 호스트를 정합니다. `showing`은 테스트용 개수입니다 | |
+
+### 입력과 대화상자
+
+| API | 설명 | 예시 |
+|---|---|---|
+| `FormField(String name, String label, JComponent input)` | 이름표·입력·오류 문구 한 줄입니다. `name`은 `ValidationException.field()`와 같게 씁니다. `setError(String)`, `clearError()`, `error()` | `new FormField("price", "가격", priceField)` |
+| `MoneyField(String field)` | 금액 칸입니다. `value() -> BigDecimal`은 `Inputs.parseMoney`로 검증하고, `setValue(BigDecimal)`은 쉼표 형식으로 넣습니다 | |
+| `QuantityField(String field)` | 수량 칸입니다. `value() -> int`는 `Inputs.parseQuantity`로 검증합니다 | |
+| `SearchField(String placeholder)` | 돋보기·지우기 버튼이 있는 검색칸입니다. `onSearch(Consumer<String>)`는 입력이 200ms 멈춘 뒤 앞뒤 공백을 뺀 검색어로 한 번 불립니다 | `search.onSearch(q -> reload());` |
+| `FormDialog<R>(String title, String saveLabel, Function<FormDialog<R>, R> onSubmit)` | `add(FormField)`로 줄을 넣고 `showDialog(parent) -> Optional<R>`로 띄웁니다. 저장을 누르면 `onSubmit`을 백그라운드에서 실행합니다. `ValidationException`이면 같은 이름의 줄 아래에, 그 밖의 예외는 폼 위쪽에 문구를 표시하고 열어 둡니다 | 아래 예시 |
+| `ConfirmDialog.confirm(parent, title, message, confirmLabel, danger) -> boolean` | 예/아니오를 묻습니다. `danger`면 확인 버튼이 위험색이고 처음 초점이 취소에 있습니다. Esc는 취소입니다 | `if (ConfirmDialog.confirm(this, "상품 삭제", "되돌릴 수 없습니다", "삭제", true))` |
+
+```java
+MoneyField price = new MoneyField("price");
+FormDialog<Product> d = new FormDialog<>("상품 추가", "저장",
+    f -> service.create(new ProductDraft(name.getText(), price.value(), ...)));
+d.add(new FormField("name", "이름", name));
+d.add(new FormField("price", "가격", price));
+d.showDialog(this).ifPresent(p -> { Toast.success(this, "상품을 추가했습니다"); reload(); });
+```
+
+`FormDialog`와 `ConfirmDialog`는 화면이 없는 환경(CI)에서는 띄우지 않고 빈 값/false를 돌려줍니다. 검증 흐름은 `FormDialog.submit()`으로 시험할 수 있습니다.
+
+### 표
+
+| API | 설명 |
+|---|---|
+| `record Column<T>(header, value, widthPct, Align align, ProductSort sortKeyOrNull, Function<T, JComponent> rendererOrNull)` | 열 정의입니다. 줄임 생성: `Column.text(...)`, `Column.number(...)`, `.sortable(key)`, `.rendered(fn)` |
+| `DataTable<T>(List<Column<T>> cols)` | `setRows`, `rows()`, `selected()`, `setEmptyState(EmptyState)`, `setLoading(boolean)`, `table()` |
+| `onSortRequested(BiConsumer<Object, Boolean>)` | 정렬 키가 있는 머리글을 누르면 (키, 오름차순 여부)로 불립니다. 같은 머리글을 다시 누르면 방향이 바뀝니다. 정렬은 서버가 하고 화면이 `setRows`를 다시 부릅니다 |
+| `onRowActivated(Consumer<T>)` | 행을 두 번 누르거나 Enter를 누르면 불립니다 |
+| `addBulkAction(String label, Consumer<List<T>>)` | 행을 고르면 아래쪽에 유리 일괄 작업 바가 올라오고 이 버튼이 들어갑니다 |
+
+렌더러가 없는 칸은 값 타입대로 표시합니다. `BigDecimal`은 `₩12,000`, 정수는 `1,234`, 실수는 `1,234.5`, `LocalDateTime`은 `2026-12-11 14:05`, null은 `—`입니다. 숫자 열(`Align.RIGHT`)은 고정폭 숫자 글꼴을 씁니다.
+
+```java
+DataTable<Product> table = new DataTable<>(List.of(
+    Column.<Product>number("ID", Product::id, 8),
+    Column.<Product>text("이름", Product::name, 34).sortable(ProductSort.NAME),
+    Column.<Product>number("가격", Product::price, 16).sortable(ProductSort.PRICE),
+    new Column<Product>("상태", p -> null, 14, Align.CENTER, null, p -> stockBadge(p))));
+table.onSortRequested((key, asc) -> reload((ProductSort) key, asc));
+table.setEmptyState(new EmptyState("package", "상품이 없습니다", "새 상품을 추가해 보세요"));
+```
+
+### 표시
+
+| API | 설명 |
+|---|---|
+| `Card()`, `Card(String title)` | 흰 바탕(다크는 표면색), 1px 테두리, 큰 반경의 본문 카드입니다. `BorderLayout`이고 제목은 NORTH에 들어갑니다. 유리를 쓰지 않습니다 |
+| `KpiCard(String label)` | `setValue(String formatted, String delta, Tone tone)`. 형식 문자열에서 숫자 부분을 찾아 이전 값에서 스프링으로 올라가거나 내려가며, 숫자는 고정폭 숫자 글꼴로 그립니다 |
+| `Button(String text, ButtonKind kind)`, `Button(text, iconName, kind)` | `PRIMARY`(화면당 하나), `SECONDARY`, `GHOST`, `DANGER` |
+| `Badge(String text, Tone tone)` | `set(text, tone)`. `enum Tone { NEUTRAL, ACCENT, SUCCESS, WARNING, DANGER }`, `tone.fg(tokens)`, `tone.bg(tokens)` |
+| `EmptyState(String iconName, String title, String description)` | `withAction(label, Runnable)`으로 버튼을 더합니다 |
+| `SegmentedControl(String... options)` | `selectedIndex()`, `setSelectedIndex(int)`, `onChange(IntConsumer)`. 선택 표시가 스프링으로 미끄러지고 좌우 화살표로도 고릅니다 |
+
+### 차트 (`market.ui.components.charts`)
+
+외부 라이브러리 없이 `Graphics2D`로 그립니다. 모두 마우스를 올리면 툴팁을 보여 주고, 빈 데이터·0·NaN에서도 예외 없이 그립니다. 목록 길이가 다르면 `IllegalArgumentException`입니다.
+
+| API | 설명 |
+|---|---|
+| `LineChart.setSeries(List<LocalDate> x, List<Double> y, List<Double> compareOrNull)` | 영역을 채운 선 그래프입니다. 비교 계열은 점선입니다. 세로축은 `1.2만`, `340만`, `1.2억` 식으로 줄여 씁니다 |
+| `BarChart.setBars(List<String> labels, List<Double> values, int highlightIndex)` | 강조한 막대만 포인트 색이고 나머지는 옅게 그립니다. -1이면 강조 없음입니다 |
+| `DonutChart.setSlices(List<String> labels, List<Double> values)` | 가운데에 합계를 씁니다. 범례 색은 `DonutChart.colorAt(i)`로 맞춥니다 |
+| `RunwayBar.set(double daysLeft, double maxDays, Risk risk)` | 남은 재고 일수 막대입니다. 위험도에 따라 위험·주의·포인트 색, 판매 없음은 빗금입니다. 표 칸 렌더러로 쓰므로 애니메이션이 없습니다 |
