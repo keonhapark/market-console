@@ -17,8 +17,8 @@ import market.db.SchemaInitializer;
 
 /** 테스트 DB(shop_db_test)를 매번 새로 만들어 주는 도우미입니다. 접속 정보는 환경 변수나 test.properties에서 읽습니다. */
 public final class TestDb {
-  /** 테스트 DB 이름. */
-  public static final String NAME = "shop_db_test";
+  /** 테스트 DB 이름. 여러 세션이 동시에 테스트할 때 서로 지우지 않도록 환경 변수 MARKET_TEST_DB_NAME으로 바꿀 수 있습니다(영문, 숫자, 밑줄). */
+  public static final String NAME = dbName();
 
   private static final Pattern URL = Pattern.compile("jdbc:mysql://([^:/]+)(?::(\\d+))?/");
 
@@ -27,6 +27,17 @@ public final class TestDb {
           + "&forceConnectionTimeZoneToSession=true";
 
   private TestDb() {}
+
+  private static String dbName() {
+    String v = System.getenv("MARKET_TEST_DB_NAME");
+    if (v == null || v.isBlank()) {
+      return "shop_db_test";
+    }
+    if (!v.matches("shop_db_test[A-Za-z0-9_]{0,40}")) {
+      throw new IllegalStateException("MARKET_TEST_DB_NAME은 shop_db_test로 시작해야 합니다: " + v);
+    }
+    return v;
+  }
 
   /**
    * shop_db_test를 지우고 스키마까지 새로 만든 뒤 그 DB에 붙는 연결 공급자를 돌려줍니다.
