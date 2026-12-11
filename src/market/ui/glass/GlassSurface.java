@@ -43,6 +43,10 @@ public class GlassSurface extends JPanel {
 
   private final transient Backdrop backdrop;
   private final transient GlassRenderer renderer = new GlassRenderer();
+
+  /** 배경을 캡처하는 중이면 true입니다(EDT에서만 다룹니다). */
+  private boolean capturing;
+
   private final int radius;
   private transient GlassStyle style;
   private boolean shadow = true;
@@ -137,6 +141,18 @@ public class GlassSurface extends JPanel {
     super.removeNotify();
   }
 
+  /**
+   * 배경을 캡처하는 동안 자신(자식 포함)이 다시 그려지면 건너뜁니다. 배경이 이 유리의 조상을 그리는 경우(예: {@code (g, area) ->
+   * content.paint(g)})에도 무한 재귀가 나지 않고, 캡처에 유리 자신이 섞이지 않습니다.
+   */
+  @Override
+  public void paint(Graphics g) {
+    if (capturing) {
+      return;
+    }
+    super.paint(g);
+  }
+
   @Override
   protected void paintComponent(Graphics g0) {
     int p = pad();
@@ -157,8 +173,13 @@ public class GlassSurface extends JPanel {
       }
       RoundRectangle2D local = new RoundRectangle2D.Double(0, 0, w, h, r * 2, r * 2);
       int before = renderer.renderCount();
-      BufferedImage glass =
-          renderer.render(backdrop, areaInBackdrop(p, w, h), local, scale, effectiveStyle());
+      BufferedImage glass;
+      capturing = true;
+      try {
+        glass = renderer.render(backdrop, areaInBackdrop(p, w, h), local, scale, effectiveStyle());
+      } finally {
+        capturing = false;
+      }
       if (renderer.renderCount() != before) {
         // 새로 그린 경우에만 틴트·광택·테두리를 유리 버퍼에 한 번 얹습니다. 캐시된 경우에는 이미 얹혀 있습니다.
         Graphics2D gg = glass.createGraphics();
