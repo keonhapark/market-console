@@ -125,7 +125,8 @@ public final class DashboardPage implements Page {
     liveBody =
         new SectionBody(
             liveList,
-            new EmptyState("radio", "시뮬레이터가 멈춰 있습니다", "시뮬레이터를 켜면 주문이 여기에 실시간으로 보입니다"),
+            new EmptyState("radio", "시뮬레이터가 멈춰 있습니다", "시뮬레이터를 켜면 주문이 여기에 실시간으로 보입니다")
+                .withAction("시뮬레이터 켜기", this::startSimulator),
             this::renderLive);
 
     board.addCard(CardPriority.SALES, trendCard());
@@ -323,6 +324,14 @@ public final class DashboardPage implements Page {
     } else {
       recentBody.showContent();
     }
+  }
+
+  /** 대시보드에서 바로 시뮬레이터를 분당 60건으로 켭니다. 이미 켜져 있으면 아무것도 하지 않습니다. */
+  private void startSimulator() {
+    if (!ctx.simulator().isRunning()) {
+      ctx.simulator().start(60);
+    }
+    renderLive();
   }
 
   private void renderLive() {
