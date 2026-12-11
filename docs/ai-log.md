@@ -91,3 +91,6 @@
   - `createAdmin`은 비밀번호 8~128자, 같은 아이디는 `ConflictException`. 해시 계산은 트랜잭션 밖에서 함
   - `PaletteSearch` 결과 타입으로 `PaletteItem`(sealed: 명령·상품·고객·주문)을 추가. 상품·고객은 그룹마다 최대 5개라 명령이 많아도 데이터 결과가 밀려나지 않음. 서비스 오류는 삼키지 않고 올림
   - `Preferences`의 테마 기본값은 시스템 설정 따르기
+- 독립 검토(Security Engineer) 결과 반영:
+  - 잠금 키가 입력 아이디의 소문자라, DB 정렬 규칙이 같은 아이디로 보는 변형(`ádmin`, `ＡＤＭＩＮ`, 결합 악센트, U+200C)으로 잠금을 우회할 수 있었음 → 먼저 조회하고 계정이 있으면 DB의 정규 아이디로 잠금 키를 정함. 회귀 테스트 `lockIgnoresAccentAndWidthVariants`로 수정 전 실패를 확인함
+  - 권고(실패 기록 정리, README 기본 계정 안내, `ensureDefaultAdmin` 호출 위치, 화면에서 `Admin` 보관 범위)는 화면 단계(Step 5)에서 다룸

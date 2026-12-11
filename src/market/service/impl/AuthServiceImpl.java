@@ -82,10 +82,12 @@ public final class AuthServiceImpl implements AuthService {
       if (password == null || password.length == 0) {
         throw new ValidationException("password", "비밀번호를 입력해 주세요");
       }
-      // DB 정렬 규칙(utf8mb4_0900_ai_ci)이 대소문자를 구분하지 않으므로 잠금 키도 소문자로 맞춥니다.
-      String key = name.toLowerCase(Locale.ROOT);
-      checkLock(key);
       Optional<Admin> found = tx.read(c -> admins.findByUsername(c, name));
+      // DB 정렬 규칙(utf8mb4_0900_ai_ci)은 대소문자·악센트·전각·결합 문자가 달라도 같은 아이디로 봅니다.
+      // 입력 그대로를 키로 쓰면 "ádmin" 같은 변형으로 잠금을 우회할 수 있으므로, 계정이 있으면 DB의 정규 아이디를 키로 씁니다.
+      // 조회는 해시 계산보다 훨씬 싸서 응답 시간 차이는 생기지 않습니다.
+      String key = found.map(Admin::username).orElse(name).toLowerCase(Locale.ROOT);
+      checkLock(key);
       boolean ok;
       if (found.isPresent()) {
         ok = hasher.matches(password, found.get().salt(), found.get().passwordHash());

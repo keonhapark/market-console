@@ -189,6 +189,17 @@ class AuthServiceTest {
   }
 
   @Test
+  void lockIgnoresAccentAndWidthVariants() {
+    failTimes(5);
+    // DB 정렬 규칙(utf8mb4_0900_ai_ci)이 같은 아이디로 보는 변형으로도 잠금을 우회할 수 없어야 합니다.
+    for (String variant : new String[] {"ádmin", "ＡＤＭＩＮ", "ádmin", "a‌dmin"}) {
+      AuthException e =
+          assertThrows(AuthException.class, () -> auth.login(variant, "correct-pw1".toCharArray()));
+      assertTrue(e.lockedSeconds() > 0, variant);
+    }
+  }
+
+  @Test
   void unknownUserIsAlsoLocked() {
     for (int i = 0; i < 5; i++) {
       assertThrows(AuthException.class, () -> auth.login("ghost", "x".toCharArray()));
