@@ -46,7 +46,7 @@ public final class CategoryServiceImpl implements CategoryService {
 
   @Override
   public Category create(String name) {
-    String n = Inputs.requireText("name", name, NAME_MAX);
+    String n = requireName(name);
     Category result =
         tx.write(c -> {
           int id;
@@ -63,7 +63,7 @@ public final class CategoryServiceImpl implements CategoryService {
 
   @Override
   public Category rename(int id, String name) {
-    String n = Inputs.requireText("name", name, NAME_MAX);
+    String n = requireName(name);
     Category result =
         tx.write(c -> {
           boolean found;
@@ -107,6 +107,14 @@ public final class CategoryServiceImpl implements CategoryService {
   @Override
   public List<Category> list() {
     return tx.read(categories::findAll);
+  }
+
+  private static String requireName(String raw) {
+    try {
+      return Inputs.requireText("카테고리 이름", raw, NAME_MAX);
+    } catch (ValidationException e) {
+      throw new ValidationException("name", e.getMessage(), e);
+    }
   }
 
   private static String inUseMessage(int count) {

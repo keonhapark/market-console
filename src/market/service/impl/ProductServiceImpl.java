@@ -98,8 +98,8 @@ public final class ProductServiceImpl implements ProductService {
 
   @Override
   public Product updateDetails(int id, String name, String description) {
-    String n = Inputs.requireText("name", name, NAME_MAX);
-    String desc = Inputs.optionalText("description", description, DESCRIPTION_MAX);
+    String n = requireName(name);
+    String desc = optionalDescription(description);
     Product result =
         tx.write(c -> {
           if (!products.updateDetails(c, id, n, desc)) {
@@ -172,13 +172,30 @@ public final class ProductServiceImpl implements ProductService {
 
   // ---- 검증 ----
 
+  /** 메시지에는 한글 이름을, field에는 화면이 쓰는 키를 담습니다. */
+  private static String requireName(String raw) {
+    try {
+      return Inputs.requireText("상품명", raw, NAME_MAX);
+    } catch (ValidationException e) {
+      throw new ValidationException("name", e.getMessage(), e);
+    }
+  }
+
+  private static String optionalDescription(String raw) {
+    try {
+      return Inputs.optionalText("설명", raw, DESCRIPTION_MAX);
+    } catch (ValidationException e) {
+      throw new ValidationException("description", e.getMessage(), e);
+    }
+  }
+
   /** 입력값을 검사하고 문자열을 다듬은 새 Draft를 돌려줍니다. */
   private static ProductDraft validate(ProductDraft d) {
     if (d == null) {
       throw new ValidationException("name", "상품 정보를 입력해 주세요");
     }
-    String name = Inputs.requireText("name", d.name(), NAME_MAX);
-    String description = Inputs.optionalText("description", d.description(), DESCRIPTION_MAX);
+    String name = requireName(d.name());
+    String description = optionalDescription(d.description());
     BigDecimal price = checkPrice(d.price());
     checkCount("stock", "재고", d.stock(), Inputs.MAX_QUANTITY);
     checkCount("safetyStock", "안전재고", d.safetyStock(), Inputs.MAX_QUANTITY);
@@ -217,7 +234,7 @@ public final class ProductServiceImpl implements ProductService {
   /** 검색 조건을 검사하고 검색어를 다듬은 새 조건을 돌려줍니다. */
   private static ProductQuery validate(ProductQuery q) {
     ProductQuery src = q == null ? ProductQuery.all() : q;
-    String name = Inputs.optionalText("nameLike", src.nameLike(), NAME_MAX);
+    String name = Inputs.optionalText("검색어", src.nameLike(), NAME_MAX);
     checkPriceRange(src.minPrice(), src.maxPrice());
     if (src.maxStock() != null && src.maxStock() < 0) {
       throw new ValidationException("maxStock", "재고 기준은 0 이상이어야 합니다");
