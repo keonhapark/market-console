@@ -56,10 +56,14 @@ final class AmbientBackground extends JComponent {
     try {
       g.setColor(t.bg());
       g.fillRect(0, 0, w, h);
-      boolean dark = Theme.isDark();
-      bloom(g, w * 0.12, h * -0.05, Math.max(w, h) * 0.55, t.accent(), dark ? 0.20 : 0.13);
-      bloom(g, w * 0.95, h * 0.85, Math.max(w, h) * 0.50, t.accent(), dark ? 0.10 : 0.07);
-      bloom(g, w * 0.70, h * 0.10, Math.max(w, h) * 0.35, t.success(), dark ? 0.06 : 0.04);
+      if (Theme.isDark()) {
+        // 다크에서는 색 번짐이 탁해 보여 거의 단색으로 둡니다. 왼쪽 위에만 아주 옅게 남깁니다.
+        bloom(g, w * 0.12, h * -0.05, Math.max(w, h) * 0.55, t.accent(), 0.05);
+      } else {
+        bloom(g, w * 0.12, h * -0.05, Math.max(w, h) * 0.55, t.accent(), 0.13);
+        bloom(g, w * 0.95, h * 0.85, Math.max(w, h) * 0.50, t.accent(), 0.07);
+        bloom(g, w * 0.70, h * 0.10, Math.max(w, h) * 0.35, t.success(), 0.04);
+      }
     } finally {
       g.dispose();
     }
