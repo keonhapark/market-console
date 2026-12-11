@@ -22,7 +22,7 @@
 
 아이콘 이름은 Lucide 원래 이름이고, `res/icons/`에 있는 것만 쓸 수 있습니다(없으면 `IllegalArgumentException`). 지금 있는 아이콘: `arrow-down, arrow-up, arrow-up-down, calendar, chart-column, check, chevron-down, chevron-left, chevron-right, chevron-up, circle-check, circle-x, command, crown, download, ellipsis, eye, eye-off, funnel, history, inbox, info, layout-dashboard, lock, log-out, minus, monitor, moon, package, package-search, palette, panel-left-close, panel-left-open, pause, pencil, play, plus, radio, receipt, refresh-cw, search, settings, shopping-cart, sun, tags, trash-2, trending-up, triangle-alert, truck, user, users, x, zap`. 새 아이콘이 필요하면 디자인 세션에 요청합니다.
 
-글꼴에 없는 기호를 쓰게 되면 `scripts/subset-fonts.py`의 `SYMBOLS`에 더하고 다시 실행합니다.
+서브셋 밖 글자(2,350자에 없는 한글 이름, €, 한자 등)는 시스템 글꼴이 대신 그립니다(FlatLaf 합성 글꼴, 윈도우·리눅스). 맥 JDK는 이 방식을 지원하지 않아 개발 기기에서는 네모로 보일 수 있습니다. 화면 고정 문구에 쓸 기호가 서브셋에 없으면 `scripts/subset-fonts.py`의 `SYMBOLS`에 더하고 다시 실행합니다.
 
 ## 리퀴드 글래스 (`market.ui.glass`)
 
