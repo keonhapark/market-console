@@ -6,13 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import javax.swing.SwingUtilities;
 import market.domain.Admin;
 import market.error.AuthException;
+import market.error.ConflictException;
 import market.error.DataAccessException;
+import market.error.ValidationException;
 import market.service.AuthService;
+import market.ui.components.Button;
+import market.ui.components.ButtonKind;
 import org.junit.jupiter.api.Test;
 
 /** 로그인 화면 로직 테스트. 서비스는 가짜를 씁니다. */
@@ -21,21 +26,36 @@ class LoginPanelTest {
   /** 동작을 필드로 바꿔 끼우는 가짜 인증 서비스입니다. */
   private static final class FakeAuth implements AuthService {
     volatile RuntimeException loginFailure;
+    volatile RuntimeException createFailure;
     volatile RuntimeException prepareFailure;
     volatile boolean preparedOnEdt;
+    volatile boolean createOnEdt;
     volatile int prepared;
+    volatile String createdUsername;
+    volatile String createdPassword;
+    volatile String loggedInUsername;
+    volatile String loggedInPassword;
 
     @Override
     public Admin login(String username, char[] password) {
+      loggedInUsername = username;
+      loggedInPassword = new String(password);
+      Arrays.fill(password, '\0');
       if (loginFailure != null) {
         throw loginFailure;
       }
-      return new Admin(3, "admin", new byte[] {1}, new byte[] {2});
+      return new Admin(3, username, new byte[] {1}, new byte[] {2});
     }
 
     @Override
     public void createAdmin(String username, char[] password) {
-      throw new UnsupportedOperationException();
+      createOnEdt = SwingUtilities.isEventDispatchThread();
+      createdUsername = username;
+      createdPassword = new String(password);
+      Arrays.fill(password, '\0');
+      if (createFailure != null) {
+        throw createFailure;
+      }
     }
 
     @Override
@@ -153,5 +173,103 @@ class LoginPanelTest {
     });
     await(() -> panel.canSubmit());
     assertFalse(panel.retryVisible());
+  }
+
+  @Test
+  void switchesBetweenLoginAndSignupMode() throws Exception {
+    create();
+    await(() -> panel.canSubmit());
+    SwingUtilities.invokeAndWait(() -> {
+      assertFalse(panel.isSignupMode());
+      assertEquals("마켓 콘솔", panel.titleText());
+      assertEquals("처음이면 '계정 만들기'로 관리자 계정을 만들어 주세요", panel.hintText());
+      assertTrue(panel.hintVisible());
+      assertEquals("로그인", panel.primaryButton().getText());
+      assertEquals("계정 만들기", panel.switchModeButton().getText());
+      assertEquals(ButtonKind.GHOST, ((Button) panel.switchModeButton()).kind());
+      assertFalse(panel.confirmVisible());
+
+      panel.switchModeButton().doClick();
+      assertTrue(panel.isSignupMode());
+      assertEquals("관리자 계정 만들기", panel.titleText());
+      assertFalse(panel.hintVisible());
+      assertEquals("계정 만들기", panel.primaryButton().getText());
+      assertEquals("로그인으로 돌아가기", panel.switchModeButton().getText());
+      assertTrue(panel.confirmVisible());
+
+      panel.switchModeButton().doClick();
+      assertFalse(panel.isSignupMode());
+      assertEquals("마켓 콘솔", panel.titleText());
+      assertTrue(panel.hintVisible());
+    });
+  }
+
+  @Test
+  void signupPasswordMismatchShowsMessageWithoutCallingService() throws Exception {
+    create();
+    await(() -> panel.canSubmit());
+    SwingUtilities.invokeAndWait(() -> {
+      panel.switchModeButton().doClick();
+      panel.username().setText("newadmin");
+      panel.password().setText("secret123");
+      panel.confirmPassword().setText("different1");
+      panel.submit();
+
+      assertEquals("비밀번호가 서로 다릅니다", panel.message());
+      assertNull(auth.createdUsername);
+      assertEquals(0, panel.password().getPassword().length);
+      assertEquals(0, panel.confirmPassword().getPassword().length);
+      assertTrue(panel.canSubmit());
+      assertNull(session.get());
+    });
+  }
+
+  @Test
+  void signupSuccessCallsCreateAdminOffEdtAndLogsIn() throws Exception {
+    create();
+    await(() -> panel.canSubmit());
+    SwingUtilities.invokeAndWait(() -> {
+      panel.switchModeButton().doClick();
+      panel.username().setText("newadmin");
+      panel.password().setText("secret123");
+      panel.confirmPassword().setText("secret123");
+      panel.submit();
+    });
+    await(() -> session.get() != null);
+    assertFalse(auth.createOnEdt);
+    assertEquals("newadmin", auth.createdUsername);
+    assertEquals("secret123", auth.createdPassword);
+    assertEquals("newadmin", auth.loggedInUsername);
+    assertEquals("secret123", auth.loggedInPassword);
+    assertEquals(new Session(3, "newadmin"), session.get());
+    assertEquals(0, panel.password().getPassword().length);
+    assertEquals(0, panel.confirmPassword().getPassword().length);
+  }
+
+  @Test
+  void signupShowsConflictAndValidationErrorsFromService() throws Exception {
+    create();
+    await(() -> panel.canSubmit());
+    auth.createFailure = new ConflictException("이미 있는 아이디입니다: admin");
+    SwingUtilities.invokeAndWait(() -> {
+      panel.switchModeButton().doClick();
+      panel.username().setText("admin");
+      panel.password().setText("secret123");
+      panel.confirmPassword().setText("secret123");
+      panel.submit();
+    });
+    await(() -> panel.message() != null);
+    assertEquals("이미 있는 아이디입니다: admin", panel.message());
+    assertNull(session.get());
+
+    auth.createFailure = new ValidationException("password", "비밀번호는 8자 이상 128자 이하로 입력해 주세요");
+    SwingUtilities.invokeAndWait(() -> {
+      panel.username().setText("newadmin");
+      panel.password().setText("short");
+      panel.confirmPassword().setText("short");
+      panel.submit();
+    });
+    await(() -> "비밀번호는 8자 이상 128자 이하로 입력해 주세요".equals(panel.message()));
+    assertNull(session.get());
   }
 }
