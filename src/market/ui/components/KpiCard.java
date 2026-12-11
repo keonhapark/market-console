@@ -7,6 +7,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.swing.JComponent;
@@ -33,6 +34,7 @@ public final class KpiCard extends Card {
   private final JLabel delta = new JLabel(" ");
   private double shown;
   private transient Animation anim;
+  private Tone deltaTone = Tone.NEUTRAL;
 
   /**
    * 지표 카드를 만듭니다.
@@ -42,11 +44,27 @@ public final class KpiCard extends Card {
   public KpiCard(String label) {
     this.label.setText(label);
     this.label.setFont(Fonts.regular(13));
-    this.label.setForeground(Theme.tokens().textMuted());
     delta.setFont(Fonts.semibold(12));
     add(this.label, BorderLayout.NORTH);
     add(value, BorderLayout.CENTER);
     add(delta, BorderLayout.SOUTH);
+    recolor();
+    getAccessibleContext().setAccessibleName(label);
+  }
+
+  @Override
+  public void updateUI() {
+    super.updateUI();
+    // 상위 생성자에서도 불리므로 필드가 아직 없을 수 있습니다.
+    if (delta != null) {
+      recolor();
+    }
+  }
+
+  /** 테마가 바뀌면 글자색을 다시 칠합니다. */
+  private void recolor() {
+    label.setForeground(Theme.tokens().textMuted());
+    delta.setForeground(deltaTone.fg(Theme.tokens()));
   }
 
   /**
@@ -58,22 +76,29 @@ public final class KpiCard extends Card {
    */
   public void setValue(String formatted, String deltaText, Tone tone) {
     delta.setText(deltaText == null ? " " : deltaText);
-    delta.setForeground(tone.fg(Theme.tokens()));
+    deltaTone = tone;
+    recolor();
+    getAccessibleContext()
+        .setAccessibleName(
+            label.getText() + " " + formatted + (deltaText == null ? "" : ", " + deltaText));
+    if (anim != null) {
+      anim.cancel();
+      anim = null;
+    }
     Matcher m = NUMBER.matcher(formatted);
     if (!m.find()) {
+      // "—"처럼 숫자가 없으면 그대로 보여 주고, 다음 숫자는 0부터 올라가게 합니다.
+      shown = 0;
       value.set(formatted, "", "");
-      repaint();
       return;
     }
     String num = m.group();
     double target = Double.parseDouble(num.replace(",", ""));
     int decimals = m.group(1) == null ? 0 : m.group(1).length() - 1;
-    boolean grouping = num.contains(",") || Math.abs(target) >= 1000;
+    // 원래 글자에 쉼표가 있을 때만 묶음 표시를 합니다("2026년"이 "2,026년"이 되지 않게).
+    boolean grouping = num.contains(",");
     String prefix = formatted.substring(0, m.start());
     String suffix = formatted.substring(m.end());
-    if (anim != null) {
-      anim.cancel();
-    }
     double from = shown;
     anim =
         Animator.animate(
@@ -94,7 +119,9 @@ public final class KpiCard extends Card {
 
   private static String format(double v, int decimals, boolean grouping) {
     String pattern = "%" + (grouping ? "," : "") + "." + decimals + "f";
-    return String.format(pattern, v);
+    String s = String.format(Locale.KOREA, pattern, v);
+    // 부호가 바뀌는 중간에 "-0"이 잠깐 보이지 않게 합니다.
+    return s.matches("-0([.,]0*)?") ? s.substring(1) : s;
   }
 
   /** 앞뒤 글자는 본문 굵은 글꼴, 숫자는 고정폭 숫자 글꼴로 그립니다. */

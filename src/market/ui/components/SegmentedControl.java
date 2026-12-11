@@ -1,16 +1,21 @@
 package market.ui.components;
 
+import java.awt.BasicStroke;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.function.IntConsumer;
+import javax.accessibility.AccessibleContext;
+import javax.accessibility.AccessibleRole;
 import javax.swing.JComponent;
 import market.ui.motion.Animation;
 import market.ui.motion.Animator;
@@ -58,6 +63,18 @@ public final class SegmentedControl extends JComponent {
             }
           }
         });
+    addFocusListener(
+        new FocusAdapter() {
+          @Override
+          public void focusGained(FocusEvent e) {
+            repaint();
+          }
+
+          @Override
+          public void focusLost(FocusEvent e) {
+            repaint();
+          }
+        });
     addKeyListener(
         new KeyAdapter() {
           @Override
@@ -103,6 +120,31 @@ public final class SegmentedControl extends JComponent {
     }
   }
 
+  @Override
+  public AccessibleContext getAccessibleContext() {
+    if (accessibleContext == null) {
+      accessibleContext = new AccessibleSegmented();
+    }
+    return accessibleContext;
+  }
+
+  /** 화면 읽기 프로그램에 "선택한 항목(번호/개수)"을 알려 줍니다. */
+  private final class AccessibleSegmented extends AccessibleJComponent {
+    private static final long serialVersionUID = 1L;
+
+    @Override
+    public AccessibleRole getAccessibleRole() {
+      return AccessibleRole.PAGE_TAB_LIST;
+    }
+
+    @Override
+    public String getAccessibleName() {
+      String own = super.getAccessibleName();
+      String sel = options.get(selected) + " (" + (selected + 1) + "/" + options.size() + ")";
+      return own == null ? sel : own + ": " + sel;
+    }
+  }
+
   /** 선택이 바뀌면 새 항목 번호를 받습니다. */
   public void onChange(IntConsumer l) {
     this.listener = l;
@@ -142,6 +184,11 @@ public final class SegmentedControl extends JComponent {
       int x = PAD + (int) Math.round(indicator * w);
       g.setColor(Theme.isDark() ? t.border() : t.surface());
       g.fillRoundRect(x, PAD, w, h - PAD * 2, t.radiusSm() + 4, t.radiusSm() + 4);
+      if (hasFocus()) {
+        g.setColor(t.accent());
+        g.setStroke(new BasicStroke(2f));
+        g.drawRoundRect(1, 1, getWidth() - 2, h - 2, t.radiusSm() * 2, t.radiusSm() * 2);
+      }
       g.setFont(getFont());
       FontMetrics fm = g.getFontMetrics();
       for (int i = 0; i < options.size(); i++) {

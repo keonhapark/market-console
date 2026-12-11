@@ -52,9 +52,10 @@
 | API | 설명 | 예시 |
 |---|---|---|
 | `Ui.async(Supplier<T> work, Consumer<T> onSuccess)` | 백그라운드에서 실행하고 결과를 EDT로 넘깁니다. 실패하면 `AppException`은 그 메시지로, 그 밖의 예외는 "알 수 없는 오류가 발생했습니다"로 오류 토스트를 띄웁니다 | `Ui.async(() -> dao.find(q), table::setRows);` |
+| `Ui.async(work, onSuccess, Consumer<Throwable> onFailure)` | 위와 같고, 실패하면 토스트를 띄운 뒤 `onFailure`도 EDT에서 부릅니다. 불러오는 중 표시를 끄는 등 정리가 필요할 때 씁니다 | `Ui.async(load, rows -> {...}, e -> table.setLoading(false));` |
 | `Ui.onEdt(Runnable)` | EDT에서 실행합니다. 이미 EDT이면 바로 실행합니다 | |
 | `Ui.messageFor(Throwable)` | 예외를 사용자에게 보여 줄 문구로 바꿉니다 | |
-| `Toast.success/error/info(Component anchor, String msg)` | 아래 가운데에 유리 알림을 띄웁니다. 스프링으로 올라오고 3초 뒤 사라지며 여러 개면 위로 쌓입니다. anchor가 null이면 `Toast.setHost`로 정한 패널이나 활성 창에 띄웁니다 | `Toast.success(this, "상품을 저장했습니다");` |
+| `Toast.success/error/info(Component anchor, String msg)` | 아래 가운데에 유리 알림을 띄웁니다. 스프링으로 올라오고 3초 뒤 사라지며 여러 개면 위로 쌓입니다. anchor가 null이면 보이는 기본 호스트(`Toast.setHost`), 보이는 창 순서로 찾습니다 | `Toast.success(this, "상품을 저장했습니다");` |
 | `Toast.setHost(JLayeredPane)`, `Toast.showing(JLayeredPane)` | 셸이 기본 호스트를 정합니다. `showing`은 테스트용 개수입니다 | |
 
 ### 입력과 대화상자
@@ -62,7 +63,7 @@
 | API | 설명 | 예시 |
 |---|---|---|
 | `FormField(String name, String label, JComponent input)` | 이름표·입력·오류 문구 한 줄입니다. `name`은 `ValidationException.field()`와 같게 씁니다. `setError(String)`, `clearError()`, `error()` | `new FormField("price", "가격", priceField)` |
-| `MoneyField(String field)` | 금액 칸입니다. `value() -> BigDecimal`은 `Inputs.parseMoney`로 검증하고, `setValue(BigDecimal)`은 쉼표 형식으로 넣습니다 | |
+| `MoneyField(String field)` | 금액 칸입니다. `value() -> BigDecimal`은 `Inputs.parseMoney`로 검증하고, `setValue(BigDecimal)`은 쉼표 형식으로 넣습니다(소수는 있을 때만 `12,000.5`) | |
 | `QuantityField(String field)` | 수량 칸입니다. `value() -> int`는 `Inputs.parseQuantity`로 검증합니다 | |
 | `SearchField(String placeholder)` | 돋보기·지우기 버튼이 있는 검색칸입니다. `onSearch(Consumer<String>)`는 입력이 200ms 멈춘 뒤 앞뒤 공백을 뺀 검색어로 한 번 불립니다 | `search.onSearch(q -> reload());` |
 | `FormDialog<R>(String title, String saveLabel, Function<FormDialog<R>, R> onSubmit)` | `add(FormField)`로 줄을 넣고 `showDialog(parent) -> Optional<R>`로 띄웁니다. 저장을 누르면 `onSubmit`을 백그라운드에서 실행합니다. `ValidationException`이면 같은 이름의 줄 아래에, 그 밖의 예외는 폼 위쪽에 문구를 표시하고 열어 둡니다 | 아래 예시 |
@@ -77,7 +78,9 @@ d.add(new FormField("price", "가격", price));
 d.showDialog(this).ifPresent(p -> { Toast.success(this, "상품을 추가했습니다"); reload(); });
 ```
 
-`FormDialog`와 `ConfirmDialog`는 화면이 없는 환경(CI)에서는 띄우지 않고 빈 값/false를 돌려줍니다. 검증 흐름은 `FormDialog.submit()`으로 시험할 수 있습니다.
+- `onSubmit`은 백그라운드 스레드에서 불리므로 텍스트 칸(`getText()`, `MoneyField.value()` 등)만 읽습니다. 콤보 상자나 체크 상자 값이 필요하면 띄우기 전에 담아 둡니다. 저장하는 동안 입력 칸과 버튼이 잠기고, Esc·창 닫기도 무시합니다.
+- 결과가 없는 폼(`FormDialog<Void>`)은 `showDialog`가 언제나 빈 값이므로 `wasSaved()`로 저장 여부를 봅니다.
+- `FormDialog`와 `ConfirmDialog`는 화면이 없는 환경(CI)에서는 띄우지 않고 빈 값/false를 돌려줍니다. 검증 흐름은 `FormDialog.submit()`으로 시험할 수 있습니다.
 
 ### 표
 
@@ -87,9 +90,10 @@ d.showDialog(this).ifPresent(p -> { Toast.success(this, "상품을 추가했습�
 | `DataTable<T>(List<Column<T>> cols)` | `setRows`, `rows()`, `selected()`, `setEmptyState(EmptyState)`, `setLoading(boolean)`, `table()` |
 | `onSortRequested(BiConsumer<Object, Boolean>)` | 정렬 키가 있는 머리글을 누르면 (키, 오름차순 여부)로 불립니다. 같은 머리글을 다시 누르면 방향이 바뀝니다. 정렬은 서버가 하고 화면이 `setRows`를 다시 부릅니다 |
 | `onRowActivated(Consumer<T>)` | 행을 두 번 누르거나 Enter를 누르면 불립니다 |
+| 렌더러 칸의 툴팁 | 렌더러가 만든 컴포넌트(배지, `RunwayBar`)의 툴팁이 표 칸에서도 그대로 보입니다 |
 | `addBulkAction(String label, Consumer<List<T>>)` | 행을 고르면 아래쪽에 유리 일괄 작업 바가 올라오고 이 버튼이 들어갑니다 |
 
-렌더러가 없는 칸은 값 타입대로 표시합니다. `BigDecimal`은 `₩12,000`, 정수는 `1,234`, 실수는 `1,234.5`, `LocalDateTime`은 `2026-12-11 14:05`, null은 `—`입니다. 숫자 열(`Align.RIGHT`)은 고정폭 숫자 글꼴을 씁니다.
+렌더러가 없는 칸은 값 타입대로 표시합니다. `BigDecimal`은 `₩12,000`(음수는 `-₩1,500`), 정수는 `1,234`, 실수는 `1,234.5`, `LocalDateTime`은 `2026-12-11 14:05`, null은 `—`입니다. 숫자 열(`Align.RIGHT`)은 고정폭 숫자 글꼴을 씁니다.
 
 ```java
 DataTable<Product> table = new DataTable<>(List.of(
@@ -106,7 +110,7 @@ table.setEmptyState(new EmptyState("package", "상품이 없습니다", "새 상
 | API | 설명 |
 |---|---|
 | `Card()`, `Card(String title)` | 흰 바탕(다크는 표면색), 1px 테두리, 큰 반경의 본문 카드입니다. `BorderLayout`이고 제목은 NORTH에 들어갑니다. 유리를 쓰지 않습니다 |
-| `KpiCard(String label)` | `setValue(String formatted, String delta, Tone tone)`. 형식 문자열에서 숫자 부분을 찾아 이전 값에서 스프링으로 올라가거나 내려가며, 숫자는 고정폭 숫자 글꼴로 그립니다 |
+| `KpiCard(String label)` | `setValue(String formatted, String delta, Tone tone)`. 형식 문자열에서 숫자 부분을 찾아 이전 값에서 스프링으로 올라가거나 내려가며, 숫자는 고정폭 숫자 글꼴로 그립니다. 쉼표는 원래 글자에 있을 때만 넣고(`2026년`은 그대로), 숫자가 없으면(`—`) 그대로 보여 줍니다 |
 | `Button(String text, ButtonKind kind)`, `Button(text, iconName, kind)` | `PRIMARY`(화면당 하나), `SECONDARY`, `GHOST`, `DANGER` |
 | `Badge(String text, Tone tone)` | `set(text, tone)`. `enum Tone { NEUTRAL, ACCENT, SUCCESS, WARNING, DANGER }`, `tone.fg(tokens)`, `tone.bg(tokens)` |
 | `EmptyState(String iconName, String title, String description)` | `withAction(label, Runnable)`으로 버튼을 더합니다 |

@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
@@ -28,6 +29,7 @@ import javax.swing.JTable;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
@@ -102,7 +104,6 @@ public class DataTable<T> extends JPanel {
     setupTable();
     emptyHolder.setOpaque(false);
     loading.setFont(Fonts.regular(13));
-    loading.setForeground(Theme.tokens().textMuted());
     content.setOpaque(false);
     content.add(scroll, "table");
     content.add(emptyHolder, "empty");
@@ -110,6 +111,25 @@ public class DataTable<T> extends JPanel {
     add(bulkBar);
     add(content);
     bulkBar.setVisible(false);
+    // 바 뒤의 표가 바뀌면 유리를 다시 그립니다.
+    scroll.getViewport().addChangeListener(e -> bulkBar.setDirty());
+    model.addTableModelListener(e -> bulkBar.setDirty());
+    recolor();
+  }
+
+  @Override
+  public void updateUI() {
+    super.updateUI();
+    // 상위 생성자에서도 불리므로 필드가 아직 없을 수 있습니다.
+    if (bulkBar != null) {
+      recolor();
+    }
+  }
+
+  /** 테마가 바뀌면 직접 정한 글자색을 다시 칠합니다. */
+  private void recolor() {
+    loading.setForeground(Theme.tokens().textMuted());
+    bulkBar.recolor();
   }
 
   private void setupTable() {
@@ -138,7 +158,7 @@ public class DataTable<T> extends JPanel {
               @Override
               public void mouseClicked(MouseEvent e) {
                 int view = table.columnAtPoint(e.getPoint());
-                if (view >= 0) {
+                if (view >= 0 && SwingUtilities.isLeftMouseButton(e)) {
                   requestSort(table.convertColumnIndexToModel(view));
                 }
               }
@@ -269,6 +289,9 @@ public class DataTable<T> extends JPanel {
     if (show) {
       bulkBar.setVisible(true);
     }
+    // 바가 떠 있는 동안 맨 아래 행이 바에 가리지 않도록 스크롤 여백을 둡니다.
+    int pad = show ? bulkBar.getPreferredSize().height + BAR_GAP : 0;
+    scroll.setViewportBorder(pad == 0 ? null : BorderFactory.createEmptyBorder(0, 0, pad, 0));
     if (barAnim != null) {
       barAnim.cancel();
     }
@@ -319,13 +342,14 @@ public class DataTable<T> extends JPanel {
       return "—";
     }
     if (v instanceof BigDecimal b) {
-      return String.format("₩%,d", b.setScale(0, java.math.RoundingMode.HALF_UP).longValue());
+      long won = b.setScale(0, java.math.RoundingMode.HALF_UP).longValue();
+      return (won < 0 ? "-₩" : "₩") + String.format(Locale.KOREA, "%,d", Math.abs(won));
     }
     if (v instanceof Double || v instanceof Float) {
-      return String.format("%,.1f", ((Number) v).doubleValue());
+      return String.format(Locale.KOREA, "%,.1f", ((Number) v).doubleValue());
     }
     if (v instanceof Number n) {
-      return String.format("%,d", n.longValue());
+      return String.format(Locale.KOREA, "%,d", n.longValue());
     }
     if (v instanceof LocalDateTime t) {
       return DATE_TIME.format(t);
@@ -373,9 +397,9 @@ public class DataTable<T> extends JPanel {
       Tokens tk = Theme.tokens();
       Color bg = selected ? selectionColor(tk) : tk.surface();
       if (col.rendererOrNull() != null) {
-        JPanel p = new JPanel(new FlowLayout(flow(col.align()), 12, (ROW_HEIGHT - 22) / 2));
+        JComponent child = col.rendererOrNull().apply(rowObj);
+        JPanel p = new TooltipWrapper(child, flow(col.align()));
         p.setBackground(bg);
-        p.add(col.rendererOrNull().apply(rowObj));
         return p;
       }
       super.getTableCellRendererComponent(
@@ -394,6 +418,37 @@ public class DataTable<T> extends JPanel {
         case CENTER -> FlowLayout.CENTER;
         case RIGHT -> FlowLayout.TRAILING;
       };
+    }
+  }
+
+  /** 렌더러 컴포넌트를 감싸되, 툴팁과 읽기 이름은 안쪽 컴포넌트 것을 씁니다(표 칸의 배지·런웨이 막대 툴팁). */
+  private static final class TooltipWrapper extends JPanel {
+    private static final long serialVersionUID = 1L;
+    private final JComponent child;
+
+    TooltipWrapper(JComponent child, int flowAlign) {
+      super(new FlowLayout(flowAlign, 12, (ROW_HEIGHT - 22) / 2));
+      this.child = child;
+      add(child);
+      getAccessibleContext().setAccessibleName(child.getAccessibleContext().getAccessibleName());
+    }
+
+    @Override
+    public String getToolTipText(MouseEvent e) {
+      doLayout();
+      java.awt.Point p = SwingUtilities.convertPoint(this, e.getPoint(), child);
+      MouseEvent inner =
+          new MouseEvent(
+              child,
+              e.getID(),
+              e.getWhen(),
+              e.getModifiersEx(),
+              p.x,
+              p.y,
+              e.getClickCount(),
+              false);
+      String own = child.getToolTipText(inner);
+      return own != null ? own : child.getToolTipText();
     }
   }
 
@@ -449,6 +504,10 @@ public class DataTable<T> extends JPanel {
       count.setFont(Fonts.semibold(13));
     }
 
+    void recolor() {
+      count.setForeground(Theme.tokens().text());
+    }
+
     void setCount(int n) {
       count.setText(n + "개 선택");
       setDirty();
@@ -456,7 +515,7 @@ public class DataTable<T> extends JPanel {
 
     void rebuild() {
       removeAll();
-      count.setForeground(Theme.tokens().text());
+      recolor();
       add(count);
       for (BulkAction<T> a : bulkActions) {
         Button b = new Button(a.label(), ButtonKind.GHOST);

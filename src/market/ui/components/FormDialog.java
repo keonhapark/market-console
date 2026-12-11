@@ -2,6 +2,7 @@ package market.ui.components;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.GraphicsEnvironment;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,9 @@ import market.ui.theme.Theme;
  *   <li>그 밖의 예외도 폼 위쪽에 표시하고 열어 둡니다({@link Ui#messageFor} 문구).
  * </ul>
  *
+ * <p>onSubmit은 백그라운드 스레드에서 불리므로 텍스트 칸(getText, {@link MoneyField#value()} 등)만 읽습니다. 콤보 상자나 체크 상자처럼
+ * 다른 Swing 상태가 필요하면 저장 버튼을 누르기 전에 EDT에서 값을 담아 둡니다. 저장하는 동안 입력 칸은 잠깁니다.
+ *
  * @param <R> 저장 결과 타입
  */
 public class FormDialog<R> extends JPanel {
@@ -43,6 +47,7 @@ public class FormDialog<R> extends JPanel {
   private transient JDialog dialog;
   private transient R result;
   private boolean busy;
+  private boolean saved;
 
   /**
    * 폼을 만듭니다.
@@ -71,7 +76,7 @@ public class FormDialog<R> extends JPanel {
     add(form, BorderLayout.CENTER);
     saveButton = new Button(saveLabel, ButtonKind.PRIMARY);
     saveButton.addActionListener(e -> submit());
-    cancelButton.addActionListener(e -> close());
+    cancelButton.addActionListener(e -> cancel());
   }
 
   /** 폼 줄을 더하고 그대로 돌려줍니다. */
@@ -99,18 +104,24 @@ public class FormDialog<R> extends JPanel {
    * 모달로 띄우고 닫힐 때까지 기다립니다.
    *
    * @param parent 기준 컴포넌트
-   * @return 저장했으면 결과, 취소했으면 빈 값. 화면이 없는 환경에서는 언제나 빈 값
+   * @return 저장했으면 결과, 취소했으면 빈 값. 결과가 null인 폼은 {@link #wasSaved()}로 구분합니다. 화면이 없는 환경에서는 언제나 빈 값
    */
   public Optional<R> showDialog(Component parent) {
     if (GraphicsEnvironment.isHeadless()) {
       return Optional.empty();
     }
     result = null;
-    dialog = Dialogs.modal(parent, title, this, cancelButton, saveButton);
+    saved = false;
+    dialog = Dialogs.modal(parent, title, this::cancel, this, cancelButton, saveButton);
     dialog.getRootPane().setDefaultButton(saveButton);
     dialog.setVisible(true);
     dialog = null;
     return Optional.ofNullable(result);
+  }
+
+  /** 마지막으로 띄운 대화상자에서 저장에 성공했으면 true입니다. 결과가 null인(Void) 폼에서 씁니다. */
+  public boolean wasSaved() {
+    return saved;
   }
 
   /** 저장 중이면 true입니다. */
@@ -144,6 +155,7 @@ public class FormDialog<R> extends JPanel {
         setBusy(false);
         try {
           result = get();
+          saved = true;
           close();
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
@@ -177,10 +189,18 @@ public class FormDialog<R> extends JPanel {
     busy = b;
     saveButton.setEnabled(!b);
     cancelButton.setEnabled(!b);
-    setCursor(
-        b
-            ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR)
-            : java.awt.Cursor.getDefaultCursor());
+    // 저장하는 동안 입력을 잠가, 저장되는 값과 화면 값이 달라지지 않게 합니다.
+    for (FormField f : fields) {
+      f.input().setEnabled(!b);
+    }
+    setCursor(b ? Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR) : Cursor.getDefaultCursor());
+  }
+
+  /** 취소·Esc·창 닫기. 저장 중에는 결과를 잃지 않도록 무시합니다. */
+  private void cancel() {
+    if (!busy) {
+      close();
+    }
   }
 
   private void close() {

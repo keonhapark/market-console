@@ -41,7 +41,9 @@ public final class ConfirmDialog {
     body.add(m, BorderLayout.CENTER);
     Button cancel = new Button("취소", ButtonKind.SECONDARY);
     Button ok = new Button(confirmLabel, danger ? ButtonKind.DANGER : ButtonKind.PRIMARY);
-    JDialog d = Dialogs.modal(parent, title, body, cancel, ok);
+    JDialog[] holder = new JDialog[1];
+    JDialog d = Dialogs.modal(parent, title, () -> holder[0].dispose(), body, cancel, ok);
+    holder[0] = d;
     cancel.addActionListener(e -> d.dispose());
     ok.addActionListener(e -> {
       result[0] = true;

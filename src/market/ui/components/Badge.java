@@ -4,6 +4,8 @@ import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import javax.accessibility.AccessibleContext;
+import javax.accessibility.AccessibleRole;
 import javax.swing.JComponent;
 import market.ui.theme.Fonts;
 import market.ui.theme.Theme;
@@ -38,6 +40,30 @@ public final class Badge extends JComponent {
     this.tone = newTone;
     revalidate();
     repaint();
+  }
+
+  @Override
+  public AccessibleContext getAccessibleContext() {
+    if (accessibleContext == null) {
+      accessibleContext = new AccessibleBadge();
+    }
+    return accessibleContext;
+  }
+
+  /** 화면 읽기 프로그램에 배지 글자를 알려 줍니다. */
+  private final class AccessibleBadge extends AccessibleJComponent {
+    private static final long serialVersionUID = 1L;
+
+    @Override
+    public AccessibleRole getAccessibleRole() {
+      return AccessibleRole.LABEL;
+    }
+
+    @Override
+    public String getAccessibleName() {
+      String own = super.getAccessibleName();
+      return own != null ? own : text;
+    }
   }
 
   /** 현재 글자입니다. */

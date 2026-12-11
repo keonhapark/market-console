@@ -54,6 +54,40 @@ class FormDialogTest {
   }
 
   @Test
+  void inputsLockedWhileSavingAndVoidResultCountsAsSaved() throws Exception {
+    java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+    AtomicReference<FormDialog<Void>> ref = new AtomicReference<>();
+    AtomicReference<JTextField> name = new AtomicReference<>();
+    SwingUtilities.invokeAndWait(() -> {
+      JTextField n = new JTextField("사과");
+      FormDialog<Void> d =
+          new FormDialog<>(
+              "상품 추가",
+              "저장",
+              f -> {
+                try {
+                  release.await();
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                }
+                return null;
+              });
+      d.add(new FormField("name", "이름", n));
+      name.set(n);
+      ref.set(d);
+      d.submit();
+      org.junit.jupiter.api.Assertions.assertTrue(d.isBusy());
+      assertFalse(n.isEnabled());
+    });
+    release.countDown();
+    awaitIdle(ref.get());
+    SwingUtilities.invokeAndWait(() -> {
+      org.junit.jupiter.api.Assertions.assertTrue(name.get().isEnabled());
+      org.junit.jupiter.api.Assertions.assertTrue(ref.get().wasSaved());
+    });
+  }
+
+  @Test
   void otherFailureShowsFormError() throws Exception {
     AtomicReference<FormDialog<Void>> ref = new AtomicReference<>();
     SwingUtilities.invokeAndWait(() -> {

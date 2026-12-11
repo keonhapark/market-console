@@ -24,6 +24,20 @@ public final class Ui {
    * @param <T> 결과 타입
    */
   public static <T> void async(Supplier<T> work, Consumer<T> onSuccess) {
+    async(work, onSuccess, e -> {});
+  }
+
+  /**
+   * {@link #async(Supplier, Consumer)}와 같고, 실패하면 오류 토스트를 띄운 뒤 onFailure도 EDT에서 부릅니다. 불러오는 중 표시를 끄는
+   * 등 실패 뒤 정리가 필요할 때 씁니다.
+   *
+   * @param work 백그라운드 작업
+   * @param onSuccess 성공 콜백(EDT)
+   * @param onFailure 실패 콜백(EDT). 원인 예외를 받습니다
+   * @param <T> 결과 타입
+   */
+  public static <T> void async(
+      Supplier<T> work, Consumer<T> onSuccess, Consumer<Throwable> onFailure) {
     new SwingWorker<T, Void>() {
       @Override
       protected T doInBackground() {
@@ -40,6 +54,7 @@ public final class Ui {
           return;
         } catch (ExecutionException e) {
           Toast.error(null, messageFor(e.getCause()));
+          onFailure.accept(e.getCause());
           return;
         }
         onSuccess.accept(result);

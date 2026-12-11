@@ -2,6 +2,9 @@ package market.ui.components;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 import javax.swing.JLabel;
 import javax.swing.JTextField;
 import market.error.ValidationException;
@@ -41,11 +44,12 @@ public class MoneyField extends JTextField {
     return Inputs.parseMoney(field, getText());
   }
 
-  /** 금액을 쉼표 형식으로 넣습니다. null이면 비웁니다. */
+  /** 금액을 쉼표 형식으로 넣습니다(소수는 있을 때만 둘째 자리까지). null이면 비웁니다. */
   public void setValue(BigDecimal v) {
     setText(
         v == null
             ? ""
-            : String.format("%,d", v.setScale(0, java.math.RoundingMode.HALF_UP).longValue()));
+            : new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.KOREA))
+                .format(v));
   }
 }

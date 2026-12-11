@@ -4,9 +4,11 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Frame;
 import java.awt.Graphics2D;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.BorderFactory;
@@ -44,7 +46,7 @@ public final class Toast extends GlassSurface {
   private static final int ENTER_OFFSET = 24;
   private static final int MAX_TEXT_WIDTH = 420;
 
-  private static JLayeredPane defaultHost;
+  private static WeakReference<JLayeredPane> defaultHost = new WeakReference<>(null);
 
   private final transient JLayeredPane host;
   private double offset = ENTER_OFFSET;
@@ -80,9 +82,9 @@ public final class Toast extends GlassSurface {
     show(anchor, msg, "info", Theme.tokens().accent());
   }
 
-  /** anchor 없이 띄울 때 쓸 레이어드 패널을 정합니다. 앱 셸이 부릅니다. */
+  /** anchor 없이 띄울 때 쓸 레이어드 패널을 정합니다. 앱 셸이 부릅니다. 약한 참조로 들고 있어 창을 붙잡아 두지 않습니다. */
   public static void setHost(JLayeredPane host) {
-    defaultHost = host;
+    defaultHost = new WeakReference<>(host);
   }
 
   /** 지금 host에 떠 있는 알림 수입니다. */
@@ -177,11 +179,21 @@ public final class Toast extends GlassSurface {
         return (JLayeredPane) lp;
       }
     }
-    if (defaultHost != null) {
-      return defaultHost;
+    // 순서: 보이는 기본 호스트 → 보이는 창 → (화면이 없는 테스트 등) 보이지 않아도 기본 호스트.
+    JLayeredPane fallback = defaultHost.get();
+    if (fallback != null && fallback.isShowing()) {
+      return fallback;
     }
-    Window w = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
-    return w instanceof RootPaneContainer rpc ? rpc.getLayeredPane() : null;
+    Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+    if (active instanceof RootPaneContainer rpc && active.isShowing()) {
+      return rpc.getLayeredPane();
+    }
+    for (Frame f : Frame.getFrames()) {
+      if (f.isShowing() && f instanceof RootPaneContainer rpc) {
+        return rpc.getLayeredPane();
+      }
+    }
+    return fallback;
   }
 
   /** 알림 아래의 배경: 레이어드 패널의 기본 층(콘텐츠)을 그립니다. */
