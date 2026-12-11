@@ -79,7 +79,8 @@ public final class ForecastPage implements Page {
     view.putClientProperty(AppShell.FILL_VIEWPORT, true);
     view.add(header(), BorderLayout.NORTH);
     table.setRowKey(StockForecast::productId);
-    table.setEmptyState(new EmptyState("package-search", "보여 줄 상품이 없습니다", "등록된 상품이 없거나 이 위험도에 해당하는 상품이 없습니다"));
+    table.setEmptyState(
+        new EmptyState("package-search", "보여 줄 상품이 없습니다", "등록된 상품이 없거나 이 위험도에 해당하는 상품이 없습니다"));
     table.addBulkAction(
         "선택 항목 입고 예정 등록", rows -> StockInRegistration.confirmAndPlan(view, ctx, rows, null));
     Card tableCard = new Card();

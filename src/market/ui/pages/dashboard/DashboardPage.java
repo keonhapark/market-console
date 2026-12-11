@@ -349,29 +349,11 @@ public final class DashboardPage implements Page {
 
   private void reorderCards() {
     if (kpi != null) {
-      board.reorder(CardPriority.order(kpi, forecasts, simulatorRunning()));
+      board.reorder(CardPriority.order(kpi, forecasts, ctx.simulator().isRunning()));
     }
   }
 
   // ---- 시뮬레이터 ----
-
-  /** W2 시뮬레이터가 병합되기 전에는 자리표시자가 예외를 던지므로 "멈춤"으로 봅니다. */
-  private boolean simulatorRunning() {
-    try {
-      return ctx.simulator().isRunning();
-    } catch (UnsupportedOperationException e) {
-      return false;
-    }
-  }
-
-  private void subscribeSimulator() {
-    try {
-      subscriptions.add(ctx.simulator().addListener(e -> Ui.onEdt(() -> onSimEvent(e))));
-    } catch (UnsupportedOperationException e) {
-      // 시뮬레이터가 아직 없으면 실시간 카드는 안내 문구를 보여 줍니다.
-      events.clear();
-    }
-  }
 
   void onSimEvent(SimEvent e) {
     if (!shown) {
@@ -418,7 +400,7 @@ public final class DashboardPage implements Page {
     subscriptions.add(ctx.events().subscribe(ProductsChanged.class, e -> reloadLater()));
     subscriptions.add(ctx.events().subscribe(StockInsChanged.class, e -> reloadLater()));
     subscriptions.add(Theme.addListener(this::repaintRows));
-    subscribeSimulator();
+    subscriptions.add(ctx.simulator().addListener(e -> Ui.onEdt(() -> onSimEvent(e))));
     reload();
   }
 
