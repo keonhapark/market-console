@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 /** 테마 전환, 기본 seed 색, 글꼴과 아이콘 로딩을 검사합니다. */
 class ThemeTest {
 
-  private static final Color MOCKUP_ACCENT = new Color(0x4F46E5);
+  private static final Color MOCKUP_ACCENT = new Color(0x3D6FC4);
 
   @Test
   void switchesModeAndNotifies() throws Exception {
