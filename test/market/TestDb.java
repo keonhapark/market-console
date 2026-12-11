@@ -45,9 +45,95 @@ public final class TestDb {
    * @return 새 테스트 DB의 연결 공급자
    */
   public static ConnectionProvider fresh() {
+    String[] cred = credentials();
+    if (schemaFingerprint != null) {
+      try (Connection c = DriverManager.getConnection(cred[0] + PARAMS, cred[1], cred[2])) {
+        if (schemaFingerprint.equals(fingerprint(c))) {
+          truncateAll(c);
+          return provider();
+        }
+      } catch (SQLException e) {
+        // 빠른 경로가 실패하면 아래에서 DB를 새로 만듭니다.
+      }
+    }
     ConnectionProvider p = empty();
     new SchemaInitializer(config()).initialize();
+    try (Connection c = DriverManager.getConnection(cred[0] + PARAMS, cred[1], cred[2])) {
+      schemaFingerprint = fingerprint(c);
+    } catch (SQLException e) {
+      schemaFingerprint = null;
+    }
     return p;
+  }
+
+  /**
+   * 스키마를 새로 만든 직후의 구조 지문입니다. 다음 fresh() 때 구조가 같으면 DB를 다시 만들지 않고 테이블만 비웁니다. 테스트가 트리거·열·제약·인덱스·문자 집합을
+   * 바꿨으면 지문이 달라져 예전처럼 새로 만듭니다. 윈도우 MySQL에서 DDL이 느려 CI 시간을 줄이려는 것입니다.
+   */
+  private static String schemaFingerprint;
+
+  private static String fingerprint(Connection c) throws SQLException {
+    String[] queries = {
+      "SELECT DEFAULT_CHARACTER_SET_NAME, DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA"
+          + " WHERE SCHEMA_NAME = ?",
+      "SELECT TABLE_NAME, TABLE_TYPE, TABLE_COLLATION FROM information_schema.TABLES"
+          + " WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME",
+      "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA,"
+          + " COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ?"
+          + " ORDER BY TABLE_NAME, ORDINAL_POSITION",
+      "SELECT TABLE_NAME, CONSTRAINT_NAME, CONSTRAINT_TYPE FROM"
+          + " information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME,"
+          + " CONSTRAINT_NAME",
+      "SELECT CONSTRAINT_NAME, CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS"
+          + " WHERE CONSTRAINT_SCHEMA = ? ORDER BY CONSTRAINT_NAME",
+      "SELECT TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX, COLUMN_NAME FROM information_schema.STATISTICS"
+          + " WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX",
+      "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?",
+      "SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ?",
+      "SELECT EVENT_NAME FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ?"
+    };
+    StringBuilder sb = new StringBuilder();
+    for (String q : queries) {
+      try (java.sql.PreparedStatement ps = c.prepareStatement(q)) {
+        ps.setString(1, NAME);
+        try (java.sql.ResultSet rs = ps.executeQuery()) {
+          int n = rs.getMetaData().getColumnCount();
+          while (rs.next()) {
+            for (int i = 1; i <= n; i++) {
+              sb.append(rs.getString(i)).append('\u0001');
+            }
+            sb.append('\n');
+          }
+        }
+      }
+      sb.append("--\n");
+    }
+    return sb.toString();
+  }
+
+  private static void truncateAll(Connection c) throws SQLException {
+    java.util.List<String> tables = new java.util.ArrayList<>();
+    try (java.sql.PreparedStatement ps =
+        c.prepareStatement(
+            "SELECT TABLE_NAME FROM information_schema.TABLES"
+                + " WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'")) {
+      ps.setString(1, NAME);
+      try (java.sql.ResultSet rs = ps.executeQuery()) {
+        while (rs.next()) {
+          tables.add(rs.getString(1));
+        }
+      }
+    }
+    try (Statement s = c.createStatement()) {
+      s.execute("SET FOREIGN_KEY_CHECKS = 0");
+      try {
+        for (String t : tables) {
+          s.execute("TRUNCATE TABLE `" + NAME + "`.`" + t + "`");
+        }
+      } finally {
+        s.execute("SET FOREIGN_KEY_CHECKS = 1");
+      }
+    }
   }
 
   /**
@@ -56,6 +142,7 @@ public final class TestDb {
    * @return 빈 테스트 DB의 연결 공급자
    */
   public static ConnectionProvider empty() {
+    schemaFingerprint = null;
     drop();
     String[] cred = credentials();
     try (Connection c = DriverManager.getConnection(cred[0] + PARAMS, cred[1], cred[2]);
@@ -70,6 +157,7 @@ public final class TestDb {
 
   /** shop_db_test를 지웁니다. */
   public static void drop() {
+    schemaFingerprint = null;
     String[] cred = credentials();
     try (Connection c = DriverManager.getConnection(cred[0] + PARAMS, cred[1], cred[2]);
         Statement s = c.createStatement()) {

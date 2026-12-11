@@ -14,10 +14,7 @@ import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.io.File;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.file.Path;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -39,6 +36,7 @@ import market.event.CustomersChanged;
 import market.event.EventBus;
 import market.event.OrdersChanged;
 import market.service.SegmentService;
+import market.ui.Formats;
 import market.ui.components.Align;
 import market.ui.components.Badge;
 import market.ui.components.Button;
@@ -204,15 +202,6 @@ public final class SegmentsPage implements Page {
     };
   }
 
-  /** 금액을 반올림하지 않고 ₩와 천 단위 쉼표로 씁니다. 소수는 있을 때만 붙입니다. */
-  static String won(BigDecimal v) {
-    if (v == null) {
-      return "—";
-    }
-    DecimalFormat f = new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.ROOT));
-    return (v.signum() < 0 ? "-₩" : "₩") + f.format(v.abs());
-  }
-
   /** 매출 비중(0~1)을 소수 첫째 자리 백분율로 씁니다. */
   static String percent(double share) {
     return String.format(Locale.ROOT, "%.1f%%", share * 100);
@@ -376,7 +365,7 @@ public final class SegmentsPage implements Page {
     void set(SegmentSummary s) {
       count.setText(String.format(Locale.KOREA, "%,d", s.customerCount()));
       share.setText("매출 비중 " + percent(s.revenueShare()));
-      revenue.setText(won(s.revenue()));
+      revenue.setText(Formats.won(s.revenue()));
     }
 
     private void recolor() {

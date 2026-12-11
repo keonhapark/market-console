@@ -24,6 +24,18 @@
 
 서브셋 밖 글자(2,350자에 없는 한글 이름, €, 한자 등)는 시스템 글꼴이 대신 그립니다(FlatLaf 합성 글꼴, 윈도우·리눅스). 맥 JDK는 이 방식을 지원하지 않아 개발 기기에서는 네모로 보일 수 있습니다. 화면 고정 문구에 쓸 기호가 서브셋에 없으면 `scripts/subset-fonts.py`의 `SYMBOLS`에 더하고 다시 실행합니다.
 
+## 금액 표기 (`market.ui.Formats`)
+
+화면에 금액을 쓸 때는 표, 입력칸, 차트, 직접 만든 라벨 모두 이 포맷터 하나를 씁니다. `String.format("%,d")`나 `setScale`로 따로 만들지 않습니다.
+
+| API | 결과 |
+|---|---|
+| `Formats.won(BigDecimal)` | `₩12,000`, `₩12,000.50`, `-₩1,500`. 반올림하지 않고, 정수면 소수 없이, 소수가 있으면 둘째 자리까지 씁니다. null이면 `—` |
+| `Formats.won(double)` | 차트처럼 double로 계산한 값용입니다. 부동소수 오차만 지우려고 원 아래 둘째 자리(DB 정밀도)까지 보고 나머지는 위와 같습니다. NaN·무한대는 0 |
+| `Formats.amount(BigDecimal)` | 기호 없는 `12,000.50`(입력칸용). null이면 빈 문자열 |
+
+기본 로케일과 상관없이 쉼표 묶음과 점 소수를 씁니다. 차트 축과 도넛 가운데의 짧은 표기(`1.2만`, `340만`)는 공간 때문에 따로 둡니다.
+
 ## 스프링 모션 (`market.ui.motion`)
 
 | API | 설명 | 예시 |
@@ -77,7 +89,7 @@
 | API | 설명 | 예시 |
 |---|---|---|
 | `FormField(String name, String label, JComponent input)` | 이름표·입력·오류 문구 한 줄입니다. `name`은 `ValidationException.field()`와 같게 씁니다. `setError(String)`, `clearError()`, `error()` | `new FormField("price", "가격", priceField)` |
-| `MoneyField(String field)` | 금액 칸입니다. `value() -> BigDecimal`은 `Inputs.parseMoney`로 검증하고, `setValue(BigDecimal)`은 쉼표 형식으로 넣습니다(소수는 있을 때만 `12,000.5`) | |
+| `MoneyField(String field)` | 금액 칸입니다. `value() -> BigDecimal`은 `Inputs.parseMoney`로 검증하고, `setValue(BigDecimal)`은 공용 금액 규칙(`Formats.amount`)으로 넣습니다(반올림 없음, 정수면 `12,000`, 소수가 있으면 `12,000.50`) | |
 | `QuantityField(String field)` | 수량 칸입니다. `value() -> int`는 `Inputs.parseQuantity`로 검증합니다 | |
 | `SearchField(String placeholder)` | 돋보기·지우기 버튼이 있는 검색칸입니다. `onSearch(Consumer<String>)`는 입력이 200ms 멈춘 뒤 앞뒤 공백을 뺀 검색어로 한 번 불립니다 | `search.onSearch(q -> reload());` |
 | `FormDialog<R>(String title, String saveLabel, Function<FormDialog<R>, R> onSubmit)` | `add(FormField)`로 줄을 넣고 `showDialog(parent) -> Optional<R>`로 띄웁니다. 저장을 누르면 `onSubmit`을 백그라운드에서 실행합니다. `ValidationException`이면 같은 이름의 줄 아래에, 그 밖의 예외는 폼 위쪽에 문구를 표시하고 열어 둡니다 | 아래 예시 |
@@ -102,13 +114,13 @@ d.showDialog(this).ifPresent(p -> { Toast.success(this, "상품을 추가했습�
 |---|---|
 | `record Column<T>(header, value, widthPct, Align align, ProductSort sortKeyOrNull, Function<T, JComponent> rendererOrNull)` | 열 정의입니다. 줄임 생성: `Column.text(...)`, `Column.number(...)`, `.sortable(key)`, `.rendered(fn)` |
 | `DataTable<T>(List<Column<T>> cols)` | `setRows`, `rows()`, `selected()`, `setEmptyState(EmptyState)`, `setLoading(boolean)`, `table()`. 창이 좁아 열 최소 폭(머리글이 잘리지 않는 폭)의 합보다 작아지면 가로로 스크롤됩니다 |
-| `setRowKey(Function<T, ?> key)` | 새로 고칠 때 같은 행을 알아보는 키입니다(보통 `Product::id`). `setRows`는 새 목록에도 있는 행의 선택을 유지하므로, 이벤트로 새로 고쳐도 선택과 일괄 작업 바가 남습니다. 정하지 않으면 행 객체의 `equals`를 씁니다 |
+| `setRowKey(Function<T, ?> key)` | 새로 고칠 때 같은 행을 알아보는 키입니다(보통 `Product::id`). `setRows`는 새 목록에도 있는 행의 선택을 유지하므로, 이벤트로 새로 고쳐도 선택과 일괄 작업 바가 남습니다. 정하지 않으면 행 객체의 `equals`를 쓰므로, 레코드 행은 재고처럼 값 하나만 바뀌어도 선택이 풀립니다. 표를 쓰는 화면은 모두 `setRowKey(X::id)`를 정합니다 |
 | `onSortRequested(BiConsumer<Object, Boolean>)` | 정렬 키가 있는 머리글을 누르면 (키, 오름차순 여부)로 불립니다. 같은 머리글을 다시 누르면 방향이 바뀝니다. 정렬은 서버가 하고 화면이 `setRows`를 다시 부릅니다 |
 | `onRowActivated(Consumer<T>)` | 행을 두 번 누르거나 Enter를 누르면 불립니다 |
 | 렌더러 칸의 툴팁 | 렌더러가 만든 컴포넌트(배지, `RunwayBar`)의 툴팁이 표 칸에서도 그대로 보입니다 |
 | `addBulkAction(String label, Consumer<List<T>>)` | 행을 고르면 아래쪽에 유리 일괄 작업 바가 올라오고 이 버튼이 들어갑니다 |
 
-렌더러가 없는 칸은 값 타입대로 표시합니다. `BigDecimal`은 반올림하지 않고 DB 값 그대로 `₩12,000`, `₩12,000.5`(음수는 `-₩1,500`), 정수는 `1,234`, 실수는 `1,234.5`, `LocalDateTime`은 `2026-12-11 14:05`, null은 `—`입니다. 숫자 열(`Align.RIGHT`)은 고정폭 숫자 글꼴을 씁니다.
+렌더러가 없는 칸은 값 타입대로 표시합니다. `BigDecimal`은 공용 금액 규칙(`Formats.won`)대로 `₩12,000`, `₩12,000.50`(음수는 `-₩1,500`), 정수는 `1,234`, 실수는 `1,234.5`, `LocalDateTime`은 `2026-12-11 14:05`, null은 `—`입니다. 숫자 열(`Align.RIGHT`)은 고정폭 숫자 글꼴을 씁니다.
 
 ```java
 DataTable<Product> table = new DataTable<>(List.of(
@@ -168,17 +180,43 @@ public final class ProductsPage implements Page {
 }
 ```
 
+### 화면 간 이동 (`Navigator`)
+
+다른 화면으로 보낼 때는 셸을 들고 다니지 않고 `Navigator`를 씁니다. 셸을 만들면 자동으로 등록됩니다.
+
+```java
+// 보내는 쪽(상품 화면): "이 상품의 주문 보기"
+Navigator.navigate("orders", new OrderFilter(product.id()));
+
+// 받는 쪽(주문 화면)
+@Override
+public void onArgument(Object arg) {
+  if (arg instanceof OrderFilter f) {
+    filter = f;        // onShow보다 먼저 불리므로 onShow의 reload()가 이 필터를 씁니다
+    if (shown) {
+      reload();        // 이미 이 화면이 보이는 중이면 onShow가 다시 불리지 않습니다
+    }
+  }
+}
+```
+
+- `Navigator.navigate(String pageId)`, `Navigator.navigate(String pageId, Object arg)`. 인자가 있으면 받는 화면의 `onArgument(arg)`가 먼저 불리고, 그다음 화면이 바뀝니다(`onHide` → `onShow`).
+- 이미 그 화면이 보이는 중이면 `onArgument`만 불립니다. 인자가 null이면 `onArgument`를 부르지 않습니다.
+- EDT가 아닌 스레드에서 불러도 EDT로 넘겨 실행합니다. 등록되지 않은 id면 `IllegalArgumentException`(EDT에서 부른 경우)입니다.
+- 인자 타입은 받는 화면이 정해 Javadoc에 적습니다(레코드 권장). 모르는 타입은 무시합니다.
+
 ### API
 
 | API | 설명 |
 |---|---|
-| `interface Page { id(); title(); icon(); group(); view(); default onShow(); default onHide(); }` | 셸에 들어가는 화면입니다. `onShow`·`onHide`는 EDT에서 불립니다 |
+| `interface Page { id(); title(); icon(); group(); view(); default onShow(); default onHide(); default onArgument(Object arg); }` | 셸에 들어가는 화면입니다. `onShow`·`onHide`는 EDT에서 불립니다 |
 | `enum NavGroup { OPERATIONS("운영"), INSIGHTS("인사이트"), SYSTEM("시스템") }` | 사이드바 묶음입니다. `label()` |
 | `PageRegistry.register(Page)`, `pages()`, `find(String id) -> Optional<Page>`, `ordered()` | 같은 id를 두 번 등록하면 `IllegalArgumentException`입니다. `ordered()`는 묶음 순서 → 등록 순서입니다 |
 | `Pages.registerAll(PageRegistry r, AppContext ctx)` | 모든 화면을 등록합니다. 워커마다 한 줄씩 더합니다 |
 | `new AppShell(AppContext ctx, PageRegistry r)` | 셸을 만듭니다(EDT). 창은 처음 필요할 때 만듭니다 |
 | `AppShell.open()` | 창을 띄웁니다. 아직 화면이 없으면 사이드바 첫 화면으로 갑니다 |
-| `AppShell.navigate(String pageId)` | 화면을 바꿉니다. 이전 화면은 흐려지고 다음 화면은 8px 아래에서 스프링으로 올라옵니다. 등록되지 않은 id면 `IllegalArgumentException`입니다 |
+| `Navigator.navigate(String pageId)`, `navigate(String pageId, Object arg)` | 화면 코드에서 다른 화면으로 이동합니다. 위 "화면 간 이동"을 봅니다 |
+| `AppShell.navigate(String pageId)`, `navigate(String pageId, Object arg)` | 화면을 바꿉니다. 이전 화면은 흐려지고 다음 화면은 8px 아래에서 스프링으로 올라옵니다. 등록되지 않은 id면 `IllegalArgumentException`입니다 |
 | `AppShell.frame()` | 앱 창(`JFrame`)입니다. 1440×900(화면보다 크면 줄임), 최소 960×640입니다 |
 | `AppShell.setCommandPalette(Supplier<JComponent> factory)` | Ctrl+K(맥은 ⌘K)와 상단바 단추로 여는 명령 팔레트를 붙입니다. 열 때마다 팩토리로 새로 만들어 화면 위쪽 가운데의 유리 패널(`GlassStyle.PANEL`)에 띄웁니다. 뒤를 누르거나 Esc를 누르면 닫힙니다 |
 | `CommandHook.closeFrom(Component inside)` | 팔레트 안에서 항목을 고른 뒤 팔레트를 닫습니다. `AppShell.openCommandPalette()`, `closeCommandPalette()`도 있습니다 |

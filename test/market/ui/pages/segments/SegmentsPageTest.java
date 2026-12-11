@@ -155,9 +155,7 @@ class SegmentsPageTest {
   }
 
   @Test
-  void formatsKeepDecimals() {
-    assertEquals("₩1,000.5", SegmentsPage.won(new BigDecimal("1000.50")));
-    assertEquals("₩0", SegmentsPage.won(BigDecimal.ZERO));
+  void percentHasOneDecimal() {
     assertEquals("12.3%", SegmentsPage.percent(0.1234));
     assertEquals("0.0%", SegmentsPage.percent(0.0));
   }

@@ -27,8 +27,8 @@ function Compile([string]$Src, [string]$Out, [string]$Cp) {
 function Build {
   if (Test-Path out) { Remove-Item -Recurse -Force out }
   Compile "src" "out/main" "lib/*"
-  Compile "test" "out/test" "out/main;res;lib/*;lib/dev/*"
   Compile "tools" "out/tools" "out/main;res;lib/*"
+  Compile "test" "out/test" "out/main;out/tools;res;lib/*;lib/dev/*"
   Write-Host "build OK"
 }
 function RunTests([string[]]$Classes) {
@@ -36,7 +36,7 @@ function RunTests([string[]]$Classes) {
   $a = @("--disable-banner", "--details=tree", "--reports-dir=build/test-reports")
   if ($Classes -and $Classes.Count -gt 0) { $Classes | ForEach-Object { $a += "--select-class=$_" } } else { $a += "--scan-class-path=out/test" }
   if ($env:MARKET_SKIP_DB_TESTS -eq "1") { $a += "--exclude-tag=db" }
-  Invoke-Checked "java" (@("-cp", "out/test;out/main;res;lib/*;lib/dev/*", "org.junit.platform.console.ConsoleLauncher", "execute") + $a)
+  Invoke-Checked "java" (@("-cp", "out/test;out/main;out/tools;res;lib/*;lib/dev/*", "org.junit.platform.console.ConsoleLauncher", "execute") + $a)
 }
 function Lint {
   Invoke-Checked "powershell" @("-ExecutionPolicy", "Bypass", "-File", "scripts/scan-secrets.ps1")

@@ -11,8 +11,6 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.math.BigDecimal;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -41,6 +39,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
 import market.domain.ProductSort;
+import market.ui.Formats;
 import market.ui.glass.GlassStyle;
 import market.ui.glass.GlassSurface;
 import market.ui.motion.Animation;
@@ -434,11 +433,8 @@ public class DataTable<T> extends JPanel {
       return "—";
     }
     if (v instanceof BigDecimal b) {
-      // DB 값을 반올림하지 않고 그대로 보여 줍니다(12000.50 → ₩12,000.5, MoneyField와 같은 표기).
-      BigDecimal abs = b.abs().stripTrailingZeros();
-      DecimalFormat f = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.KOREA));
-      f.setMaximumFractionDigits(Math.max(0, abs.scale()));
-      return (b.signum() < 0 ? "-₩" : "₩") + f.format(abs);
+      // DB 값을 반올림하지 않고 그대로 보여 줍니다(공용 금액 규칙).
+      return Formats.won(b);
     }
     if (v instanceof Double || v instanceof Float) {
       return String.format(Locale.KOREA, "%,.1f", ((Number) v).doubleValue());
