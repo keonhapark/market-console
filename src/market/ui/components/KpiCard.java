@@ -35,6 +35,7 @@ public final class KpiCard extends Card {
   private double shown;
   private transient Animation anim;
   private Tone deltaTone = Tone.NEUTRAL;
+  private String animShape;
 
   /**
    * 지표 카드를 만듭니다.
@@ -81,12 +82,9 @@ public final class KpiCard extends Card {
     getAccessibleContext()
         .setAccessibleName(
             label.getText() + " " + formatted + (deltaText == null ? "" : ", " + deltaText));
-    if (anim != null) {
-      anim.cancel();
-      anim = null;
-    }
     Matcher m = NUMBER.matcher(formatted);
     if (!m.find()) {
+      cancelAnimation();
       // "—"처럼 숫자가 없으면 그대로 보여 주고, 다음 숫자는 0부터 올라가게 합니다.
       shown = 0;
       value.set(formatted, "", "");
@@ -99,6 +97,14 @@ public final class KpiCard extends Card {
     boolean grouping = num.contains(",");
     String prefix = formatted.substring(0, m.start());
     String suffix = formatted.substring(m.end());
+    String shape = prefix + '\u0000' + suffix + '\u0000' + decimals + grouping;
+    if (anim != null && anim.isRunning() && shape.equals(animShape)) {
+      // 같은 모양의 값이 연달아 오면 속도를 이어받아 새 목표로 방향만 틉니다.
+      anim.retarget(target);
+      return;
+    }
+    cancelAnimation();
+    animShape = shape;
     double from = shown;
     anim =
         Animator.animate(
@@ -110,6 +116,13 @@ public final class KpiCard extends Card {
               value.set(prefix, format(v, decimals, grouping), suffix);
             },
             null);
+  }
+
+  private void cancelAnimation() {
+    if (anim != null) {
+      anim.cancel();
+      anim = null;
+    }
   }
 
   /** 지금 보이는 값 글자입니다(애니메이션 중이면 중간값). */

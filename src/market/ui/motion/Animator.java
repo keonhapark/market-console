@@ -1,5 +1,7 @@
 package market.ui.motion;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.DoubleConsumer;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -11,6 +13,17 @@ public final class Animator {
   private static final int FRAME_MS = 16;
 
   private static volatile boolean reducedMotion;
+
+  /** 움직이는 애니메이션들입니다. EDT에서만 다룹니다. */
+  private static final List<Animation> ACTIVE = new ArrayList<>();
+
+  private static final Timer TICKER = new Timer(FRAME_MS, e -> tick());
+
+  private static long lastTick;
+
+  static {
+    TICKER.setCoalesce(true);
+  }
 
   private Animator() {}
 
@@ -36,53 +49,72 @@ public final class Animator {
    * @param s 스프링 특성
    * @param onFrame 프레임마다 현재 값을 받는 콜백(EDT)
    * @param onDone 멈췄을 때 한 번 호출되는 콜백(EDT, null 가능)
-   * @return 취소에 쓰는 손잡이
+   * @return 취소·목표 변경에 쓰는 손잡이
+   * @throws IllegalArgumentException from이나 to가 유한한 수가 아니면
    */
   public static Animation animate(
       double from, double to, SpringSpec s, DoubleConsumer onFrame, Runnable onDone) {
+    requireFinite(from, "from");
+    requireFinite(to, "to");
     if (reducedMotion) {
-      Animation finished = new Animation(null);
+      Animation finished = new Animation(null, to, onFrame, onDone);
       runOnEdt(() -> {
         if (!finished.isCancelled()) {
-          finish(to, onFrame, onDone);
+          finished.finish();
         }
       });
       return finished;
     }
     Spring spring = new Spring(s, from);
     spring.target(to);
-    Timer timer = new Timer(FRAME_MS, null);
-    Animation animation = new Animation(timer);
-    long[] last = {System.nanoTime()};
-    timer.addActionListener(e -> {
-      if (animation.isCancelled()) {
-        return;
-      }
-      long now = System.nanoTime();
-      double dt = (now - last[0]) / 1e9;
-      last[0] = now;
-      if (spring.step(dt)) {
-        onFrame.accept(spring.value());
-      } else {
-        timer.stop();
-        finish(to, onFrame, onDone);
-      }
-    });
-    timer.setCoalesce(true);
+    Animation animation = new Animation(spring, to, onFrame, onDone);
     runOnEdt(() -> {
       if (!animation.isCancelled()) {
-        last[0] = System.nanoTime();
-        onFrame.accept(from);
-        timer.start();
+        animation.start(from);
+        schedule(animation);
       }
     });
     return animation;
   }
 
-  private static void finish(double to, DoubleConsumer onFrame, Runnable onDone) {
-    onFrame.accept(to);
-    if (onDone != null) {
-      onDone.run();
+  /** 공용 타이머에 올립니다(EDT). 타이머 하나가 살아 있는 애니메이션 전체를 한 틱에 돌립니다. */
+  static void schedule(Animation a) {
+    if (!ACTIVE.contains(a)) {
+      ACTIVE.add(a);
+    }
+    if (!TICKER.isRunning()) {
+      lastTick = System.nanoTime();
+      TICKER.start();
+    }
+  }
+
+  static boolean isActive(Animation a) {
+    return ACTIVE.contains(a);
+  }
+
+  /** 지금 움직이는 애니메이션 수입니다(테스트용). */
+  static int activeCount() {
+    return ACTIVE.size();
+  }
+
+  private static void tick() {
+    long now = System.nanoTime();
+    double dt = (now - lastTick) / 1e9;
+    lastTick = now;
+    // 콜백 안에서 새 애니메이션이 생기거나 취소될 수 있으므로 복사본으로 돕니다.
+    for (Animation a : new ArrayList<>(ACTIVE)) {
+      if (a.isCancelled() || !a.step(dt)) {
+        ACTIVE.remove(a);
+      }
+    }
+    if (ACTIVE.isEmpty()) {
+      TICKER.stop();
+    }
+  }
+
+  static void requireFinite(double v, String name) {
+    if (!Double.isFinite(v)) {
+      throw new IllegalArgumentException(name + "은(는) 유한한 수여야 합니다: " + v);
     }
   }
 

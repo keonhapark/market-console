@@ -24,6 +24,16 @@
 
 서브셋 밖 글자(2,350자에 없는 한글 이름, €, 한자 등)는 시스템 글꼴이 대신 그립니다(FlatLaf 합성 글꼴, 윈도우·리눅스). 맥 JDK는 이 방식을 지원하지 않아 개발 기기에서는 네모로 보일 수 있습니다. 화면 고정 문구에 쓸 기호가 서브셋에 없으면 `scripts/subset-fonts.py`의 `SYMBOLS`에 더하고 다시 실행합니다.
 
+## 스프링 모션 (`market.ui.motion`)
+
+| API | 설명 | 예시 |
+|---|---|---|
+| `Animator.animate(from, to, SpringSpec, DoubleConsumer onFrame, Runnable onDone) -> Animation` | from에서 to까지 스프링으로 움직입니다. 콜백은 EDT에서 불립니다. 공용 타이머 하나(약 60Hz)가 움직이는 애니메이션 전체를 한 틱에 돌립니다. from·to가 NaN이나 무한대면 `IllegalArgumentException`입니다 | `Animator.animate(0, 1, SpringSpec.SNAPPY, v -> { p = v; repaint(); }, null);` |
+| `SpringSpec.GENTLE`, `SNAPPY`, `BOUNCY` | 부드러움(카운트업), 빠름(토글·전환), 튕김(토스트) | |
+| `Animation.retarget(double)` | 움직이는 중이면 지금 위치와 속도를 이어받아 새 목표로 방향을 틉니다(연타, 연속 갱신). 이미 멈췄으면 지금 값에서 다시 움직입니다 | `if (a.isRunning()) a.retarget(i); else a = Animator.animate(...);` |
+| `Animation.value()`, `isRunning()`, `cancel()` | 지금 값, 움직이는 중인지, 멈추기. 취소하면 그 뒤 onFrame·onDone이 불리지 않습니다(마지막 프레임 안에서 취소해도 onDone 없음) | |
+| `Animator.reducedMotion(boolean)` | 모션 줄이기. 켜면 움직임 없이 끝 값으로 바로 갑니다 | |
+
 ## 리퀴드 글래스 (`market.ui.glass`)
 
 상단바, 명령 팔레트, 토스트, 모달, 일괄 작업 바에만 씁니다. 본문 카드에는 쓰지 않습니다.
