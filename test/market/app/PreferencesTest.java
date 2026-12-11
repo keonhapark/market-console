@@ -57,4 +57,13 @@ class PreferencesTest {
     node.put("themeMode", "NEON");
     assertEquals(Preferences.ThemeMode.SYSTEM, prefs.themeMode());
   }
+
+  @Test
+  void rememberedUsernameRoundTripsAndClears() {
+    assertEquals("", prefs.rememberedUsername());
+    prefs.setRememberedUsername("  admin  ");
+    assertEquals("admin", new Preferences(node).rememberedUsername());
+    prefs.setRememberedUsername(" ");
+    assertEquals("", new Preferences(node).rememberedUsername());
+  }
 }

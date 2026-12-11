@@ -22,6 +22,7 @@ public final class Preferences {
   private static final String SEED_COLOR = "seedColor";
   private static final String REDUCE_TRANSPARENCY = "reduceTransparency";
   private static final String REDUCE_MOTION = "reduceMotion";
+  private static final String REMEMBERED_USERNAME = "rememberedUsername";
   private static final int RGB_MASK = 0xFFFFFF;
 
   private final java.util.prefs.Preferences node;
@@ -117,5 +118,27 @@ public final class Preferences {
    */
   public void setReduceMotion(boolean on) {
     node.putBoolean(REDUCE_MOTION, on);
+  }
+
+  /**
+   * 기억해 둔 로그인 아이디를 돌려줍니다. 저장된 값이 없으면 빈 문자열입니다.
+   *
+   * @return 저장된 아이디
+   */
+  public String rememberedUsername() {
+    return node.get(REMEMBERED_USERNAME, "");
+  }
+
+  /**
+   * 로그인 아이디를 저장하거나 지웁니다. null이나 공백이면 저장된 아이디를 지웁니다.
+   *
+   * @param username 저장할 아이디
+   */
+  public void setRememberedUsername(String username) {
+    if (username == null || username.isBlank()) {
+      node.remove(REMEMBERED_USERNAME);
+    } else {
+      node.put(REMEMBERED_USERNAME, username.strip());
+    }
   }
 }

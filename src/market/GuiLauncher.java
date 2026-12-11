@@ -40,7 +40,7 @@ final class GuiLauncher {
 
   /** 로그인 창을 띄우고, 로그인하면 셸을 엽니다. 로그아웃하면 셸을 닫고 다시 로그인 창으로 돌아갑니다. */
   private static void loginAndOpen(AppContext ctx, Preferences prefs) {
-    if (LoginDialog.show(ctx.auth()).isEmpty()) {
+    if (LoginDialog.show(ctx.auth(), prefs).isEmpty()) {
       ctx.simulator().stop();
       return;
     }
