@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  마켓 콘솔 PMD 규칙 (Task Q1).
+  bestpractices와 errorprone은 거의 전부, design은 일부만 씁니다.
+  뺀 규칙은 이 프로젝트에서 잡음만 늘리거나 다른 도구와 겹치는 것입니다(각 줄 주석 참고).
+  예외 처리는 해당 줄에 // NOPMD: <이유> 로 남깁니다.
+-->
+<ruleset name="market-console"
+    xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+  <description>마켓 콘솔 정적 분석 규칙</description>
+
+  <rule ref="category/java/bestpractices.xml">
+    <!-- System.out 제한은 ArchUnit(LayerRulesTest.systemOutOnlyInConsole)이 패키지 단위로 검사합니다. -->
+    <exclude name="SystemPrintln"/>
+    <!-- 로거를 쓰지 않습니다. -->
+    <exclude name="GuardLogStatement"/>
+    <!-- Swing 내부 클래스·람다에서 private 멤버를 쓰는 일이 흔하고, Java 11 이후 실익이 없습니다. -->
+    <exclude name="AccessorMethodGeneration"/>
+    <exclude name="AccessorClassGeneration"/>
+    <!-- 배열 인자를 가변 인자로 바꾸라는 권고는 API 설계 취향 문제입니다. -->
+    <exclude name="UseVarargs"/>
+    <!-- 리스너 인터페이스 구현에서 쓰지 않는 매개변수(ActionEvent 등)가 흔합니다. -->
+    <exclude name="UnusedFormalParameter"/>
+  </rule>
+
+  <rule ref="category/java/errorprone.xml">
+    <!-- 한국어 메시지·SQL 문자열이 반복되는 것은 자연스럽습니다. -->
+    <exclude name="AvoidDuplicateLiterals"/>
+    <exclude name="AvoidLiteralsInIfCondition"/>
+    <!-- 상태 초기화에 null 대입을 씁니다. -->
+    <exclude name="NullAssignment"/>
+    <!-- 직렬화 경고는 javac -Xlint:all(serial)이 이미 검사합니다. -->
+    <exclude name="MissingSerialVersionUID"/>
+    <exclude name="NonSerializableClass"/>
+    <!-- Swing 생성자에서 setLayout, add 같은 오버라이드 가능 메서드를 부르는 것이 표준 방식입니다. -->
+    <exclude name="ConstructorCallsOverridableMethod"/>
+    <!-- while ((line = r.readLine()) != null) 같은 관용구를 허용합니다. -->
+    <exclude name="AssignmentInOperand"/>
+    <!-- record 접근자와 같은 이름의 필드가 흔합니다. -->
+    <exclude name="AvoidFieldNameMatchingMethodName"/>
+  </rule>
+
+  <!-- design 일부 -->
+  <rule ref="category/java/design.xml/CyclomaticComplexity">
+    <properties>
+      <property name="methodReportLevel" value="15"/>
+      <property name="classReportLevel" value="200"/>
+    </properties>
+  </rule>
+  <rule ref="category/java/design.xml/AvoidDeeplyNestedIfStmts"/>
+  <rule ref="category/java/design.xml/AvoidThrowingRawExceptionTypes"/>
+  <rule ref="category/java/design.xml/AvoidThrowingNullPointerException"/>
+  <rule ref="category/java/design.xml/AvoidRethrowingException"/>
+  <rule ref="category/java/design.xml/AvoidThrowingNewInstanceOfSameException"/>
+  <rule ref="category/java/design.xml/ClassWithOnlyPrivateConstructorsShouldBeFinal"/>
+  <rule ref="category/java/design.xml/CollapsibleIfStatements"/>
+  <rule ref="category/java/design.xml/DoNotExtendJavaLangError"/>
+  <rule ref="category/java/design.xml/FinalFieldCouldBeStatic"/>
+  <rule ref="category/java/design.xml/ImmutableField"/>
+  <rule ref="category/java/design.xml/LogicInversion"/>
+  <rule ref="category/java/design.xml/SimplifiedTernary"/>
+  <rule ref="category/java/design.xml/SimplifyBooleanExpressions"/>
+  <rule ref="category/java/design.xml/SimplifyBooleanReturns"/>
+  <rule ref="category/java/design.xml/SimplifyConditional"/>
+  <rule ref="category/java/design.xml/SingularField"/>
+  <rule ref="category/java/design.xml/UselessOverridingMethod"/>
+</ruleset>
