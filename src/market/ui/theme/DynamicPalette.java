@@ -10,8 +10,8 @@ import scheme.SchemeFidelity;
  * 포인트 색(seed)에서 토큰을 만듭니다. 강조색 계열은 material-color-utilities(Apache 2.0)의 {@link SchemeFidelity}로
  * 계산하고, 배경·글자·상태 색은 시안 A(라이트)와 B(다크)의 값을 그대로 씁니다.
  *
- * <p>SchemeTonalSpot은 채도를 낮춰 기본 seed {@code #4F46E5}가 {@code #5A5892}처럼 흐려지므로, seed의 채도를 유지하는
- * Fidelity를 씁니다. 라이트와 다크는 같은 seed 팔레트에서 나오므로 색상각이 같습니다.
+ * <p>SchemeTonalSpot은 채도를 36으로 낮춰 seed가 흐려지므로(예: 인디고 {@code #4F46E5} → {@code #5A5892}), seed의 채도를
+ * 유지하는 Fidelity를 씁니다. 라이트와 다크는 같은 seed 팔레트에서 나오므로 색상각이 같습니다.
  */
 public final class DynamicPalette {
 
@@ -50,7 +50,7 @@ public final class DynamicPalette {
     Color onAccent;
     if (dark) {
       // 다크의 primary(톤 80)는 채도가 낮아 탁해 보이므로, seed 채도를 유지한 같은 팔레트의 톤 65를 씁니다.
-      // 기본 seed에서 #9492FF이고 다크 표면 대비는 약 6.8:1입니다.
+      // 기본 seed에서 #6E9DF5이고 다크 표면 대비는 약 6.8:1입니다.
       accent = rgb(s.primaryPalette.tone(DARK_ACCENT_TONE));
       onAccent = rgb(s.primaryPalette.tone(DARK_ON_ACCENT_TONE));
     } else {

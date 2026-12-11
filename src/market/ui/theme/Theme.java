@@ -21,8 +21,8 @@ import javax.swing.plaf.FontUIResource;
 /** 앱 테마의 진입점입니다. FlatLaf 설정, 토큰 계산, 열린 창 갱신, 변경 알림을 맡습니다. {@link #install}은 EDT에서 호출합니다. */
 public final class Theme {
 
-  /** 기본 포인트 색(인디고)입니다. 라이트와 다크 모두 이 seed 하나에서 강조색을 만듭니다. */
-  public static final Color DEFAULT_SEED = new Color(0x4F46E5);
+  /** 기본 포인트 색(부드러운 파랑)입니다. 라이트와 다크 모두 이 seed 하나에서 강조색을 만듭니다. 흰 글자 대비 4.9:1, 라이트 배경 대비 4.6:1입니다. */
+  public static final Color DEFAULT_SEED = new Color(0x3D6FC4);
 
   /** 기본 본문 글자 크기(px)입니다. */
   private static final float BASE_FONT_SIZE = 13f;
