@@ -90,6 +90,16 @@
   - google-java-format이 한글 Javadoc을 다시 접어 `./check.sh lint`가 서식 오류를 냄 → `./check.sh fmt`로 맞춤
 - 직접 판단하거나 고친 부분: 윈도우·macOS MySQL은 `shogo82148/actions-setup-mysql`(세 OS 모두 8.0.46 바이너리 제공)로 설치를 시도하고, 설치나 접속 확인이 실패할 때만 `MARKET_SKIP_DB_TESTS=1`로 DB 테스트를 건너뛰게 함. ArchUnit 검사에서 테스트 클래스(`out/test`)는 제외함. PMD에서 Swing 관용구와 겹치는 규칙(`ConstructorCallsOverridableMethod`, `AccessorMethodGeneration` 등)과 다른 도구가 이미 검사하는 규칙(`SystemPrintln`, `MissingSerialVersionUID`)을 뺌
 
+## 2026-12-11 디자인 세션 D3 (#9)
+- 프롬프트(요지): 승인된 실험 데모(GlassSpike)의 리퀴드 글래스 알고리즘을 계획 D3 시그니처로 옮기고, 절반 해상도 블러·변위 맵 캐시·dirty 아닐 때 재사용을 넣기
+- AI가 작성한 부분: `market.ui.glass`(Backdrop, GlassStyle, GlassRenderer, GlassSurface, DisplacementMap, FastBlur), `GlassRendererTest` 5개 테스트, 측정용 임시 프로그램(저장소 밖)
+- 발생한 에러와 해결:
+  - `edgeIsDisplaced`가 20px 줄무늬에서 실패함. 변위가 줄무늬 경계를 거의 넘지 않는 배치 문제였음 → 10px 줄무늬, 가장자리 19px 구간으로 바꿈(굴절이 없으면 0개가 달라져 여전히 실패하는 테스트임)
+  - `GlassSurface` 생성자의 `setOpaque`가 `-Xlint:this-escape` 경고로 빌드 실패 → 하위 클래스 상태를 읽지 않음을 주석으로 적고 생성자에만 경고를 끔
+  - 첫 측정(2배, 헤드리스)에서 패널 640×380이 25ms, 캐시된 그리기도 9ms → 채도 보정을 절반 해상도 캡처에 한 번만 하고, 샘플 좌표를 행·열 인덱스로 미리 계산하고, 틴트·광택·테두리를 이미지로 캐시해 다시 그릴 때만 유리 버퍼에 얹고, 이미지를 장치 좌표로 1:1 블릿하게 바꿔 15ms·4ms로 줄임
+  - main(Q1)의 PMD 규칙에 D1 `Icons`(UseProperClassLoader), D2 `SpringSpec`(LogicInversion)이 걸림 → 각 브랜치에서 고침
+- 직접 판단하거나 고친 부분: 틴트·광택·테두리·그림자는 렌더러가 아니라 `GlassSurface`가 맡게 나눔(테스트가 순수 굴절 결과를 비교할 수 있도록), 라이트 틴트 알파를 120에서 70으로 낮춤(유리 뒤가 비치도록), 전역 "유리 효과 줄이기" 스위치를 W5 설정 화면용으로 둠
+
 ## 2026-12-11 코디네이터 세션 C4 (#4)
 - 프롬프트(요지): 계획 Task C4대로 고정 씨앗의 가상 데이터 생성기, NOW() 기준 상대 날짜, 기존 상품 보존, 다시 만들기
 - AI가 작성한 부분: `SeedCatalog`(카테고리 6, 상품 40), `tools/market/tools/SeedGenerator`, `res/seed.sql`(= `sql/seed.sql`), `SeedLoader`, 테스트 7개
@@ -161,3 +171,20 @@
   - 음수 재고를 만들려 해도 `chk_products_nonneg` CHECK 제약이 막음 → 테스트 안에서만 `ALTER CHECK … NOT ENFORCED`로 끄고 검사기가 음수를 잡는지 확인함
   - 로컬에서 여러 세션이 같은 `shop_db_test`를 동시에 지우고 만들어, 다른 세션의 DB 테스트가 "Unknown database"나 "database exists"로 실패함 → PR 코드와 무관한 환경 경합으로 판단하고 DB 테스트를 다시 돌리거나 `MARKET_SKIP_DB_TESTS=1`로 구분해 확인함
 - 직접 판단하거나 고친 부분: 계획의 "현재 재고 = 기준 재고 + Σ 입고 확정 − Σ 취소 안 된 주문 수량"을, 상품별 역산 기준 재고(재고 − Σ 입고 확정 + Σ 취소 안 된 주문 수량)가 스냅숏 때와 같은지로 검사하도록 바꿈. 이렇게 하면 스냅숏에 이미 있던 주문·입고를 따로 빼지 않아도 됨. 스냅숏 뒤에 추가된 상품은 기준 재고가 없으므로 장부 검사에서 뺌
+
+## 2026-12-11 기능 워커 W4 1단계 백엔드 (#15)
+- 프롬프트(요지): 계획 Task W4의 Step 1~4(테스트 → 실패 확인 → DAO·서비스 구현 → 통과 확인, AppContext 연결). W3가 쓰는 `rfm`, `avgDailySales`, `plannedIncoming`을 먼저 끝내 PR로 올리기
+- AI가 작성한 부분: `JdbcAnalyticsDao`, `AnalyticsServiceImpl`, `ForecastServiceImpl`, `CardPriority`, AppContext의 W4 두 줄, 테스트 3개 클래스(26개)와 테스트 도우미 `SalesFixture`, `ProductSearchOnlyDao`
+- 발생한 에러와 해결:
+  - `CardPriority`의 정적 메서드 이름을 `score`로 지었더니 레코드 접근자 `score()`와 겹쳐 `CardPriority::score` 메서드 참조가 모호하다는 컴파일 오류가 남 → 정적 메서드를 `scores`로 바꿈
+  - PMD `CheckResultSet`이 집계 쿼리의 `rs.next()` 반환값을 버린다고 지적함 → 행이 없으면 `SQLException`을 던지는 `requireRow`로 바꿈
+  - 처음에 시각을 `Timestamp.valueOf`로 넘겼는데, 접속 URL이 세션 시간대를 `+09:00`으로 고정하므로 JVM 기본 시간대가 UTC인 CI에서는 9시간 밀릴 수 있음 → `LocalDateTime`을 `setObject`/`getObject`로 그대로 주고받음
+- 직접 판단하거나 고친 부분:
+  - 일평균 판매량은 인터페이스 설명대로 "오늘 이전 14일"(어제까지의 완결된 날)로 계산하고 오늘 판매는 넣지 않음
+  - 평균 객단가는 오늘 주문 기준, 품절 임박 수는 `stock < safety_stock`인 상품 수
+  - `rfm`의 첫 주문 시각은 180일 기간과 상관없이 고객의 가장 이른 주문(취소 제외)으로 둠. 기간 안 첫 주문으로 두면 오래된 고객이 W3의 "신규"로 잘못 분류될 수 있어서
+  - 추천 수량의 올림은 `1/14 × 14`가 1을 살짝 넘는 부동소수 오차로 1이 커지지 않도록 아주 작은 값을 빼고 올림
+  - W1의 `JdbcProductDao`가 아직 없어 예측 테스트는 테스트 전용 최소 `ProductDao`를 쓰고, AppContext의 상품 DAO는 W1이 넣을 때까지 자리표시자로 둠
+- 독립 검토 결과 반영:
+  - DB 검토 에이전트: `NTILE(5)`가 주문 수·금액이 같은 고객도 id 순서에 따라 경계 양쪽으로 나눠, 이력이 같은 두 고객이 다른 등급이 될 수 있음(시드 데이터에서 실제로 확인됨) → NTILE 뒤에 `MAX(…) OVER (PARTITION BY 값)`으로 같은 값끼리 위 구간 점수로 맞춤. 고치기 전 코드에서 실패하는 `rfmTiesGetSameScore` 추가
+  - 테스트 분석 에이전트: 계획 표의 숫자로는 평균 객단가를 오늘 기준으로 내든 이틀 치로 내든 같은 20000이 나와 구분되지 않고, `rfmUsesNtile`은 R·F·M 순위가 같아 열을 바꿔 써도 통과함 → 두 경우를 가르는 테스트(`kpiAverageOrderValueUsesTodayOnly`, `rfmScoresColumnsIndependently`)를 추가. 일평균 기간의 0시 경계, 입고 예정 여러 건 합산, 첫 주문에서 취소 제외, 고객 5명 미만일 때 NTILE 상한도 테스트로 고정
