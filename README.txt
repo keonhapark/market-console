@@ -94,6 +94,7 @@ db.properties 예시:
   legacy/                  제공된 원본 콘솔 코드 (비교용)
   screenshots/             기능별 실행 화면 캡처
   report/                  결과보고서 (report.docx, report.pdf)
+  docs/                    설계문서.md(요구사항 분석·설계 결정), 구현계획.md(작업 분해·검증 기준)
   scripts/                 빌드·검사·패키징 보조 스크립트
   run.sh, run.bat          실행 스크립트
   check.sh, check.bat      빌드·린트·테스트 스크립트
