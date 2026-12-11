@@ -9,12 +9,18 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import market.config.DbConfig;
 import market.db.ConnectionProvider;
+import market.db.SchemaInitializer;
 
-/** 테스트 DB(shop_db_test)를 매번 새로 만들어 주는 도우미입니다. */
+/** 테스트 DB(shop_db_test)를 매번 새로 만들어 주는 도우미입니다. 접속 정보는 환경 변수나 test.properties에서 읽습니다. */
 public final class TestDb {
   /** 테스트 DB 이름. */
   public static final String NAME = "shop_db_test";
+
+  private static final Pattern URL = Pattern.compile("jdbc:mysql://([^:/]+)(?::(\\d+))?/");
 
   private static final String PARAMS =
       "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul";
@@ -22,37 +28,68 @@ public final class TestDb {
   private TestDb() {}
 
   /**
-   * shop_db_test를 지우고 다시 만든 뒤 그 DB에 붙는 연결 공급자를 돌려줍니다.
+   * shop_db_test를 지우고 스키마까지 새로 만든 뒤 그 DB에 붙는 연결 공급자를 돌려줍니다.
    *
    * @return 새 테스트 DB의 연결 공급자
    */
   public static ConnectionProvider fresh() {
+    ConnectionProvider p = empty();
+    new SchemaInitializer(config()).initialize();
+    return p;
+  }
+
+  /**
+   * shop_db_test를 지우고 빈 DB로 다시 만듭니다. 테이블은 만들지 않습니다.
+   *
+   * @return 빈 테스트 DB의 연결 공급자
+   */
+  public static ConnectionProvider empty() {
+    drop();
     String[] cred = credentials();
-    String server = cred[0];
-    try (Connection c = DriverManager.getConnection(server + PARAMS, cred[1], cred[2]);
+    try (Connection c = DriverManager.getConnection(cred[0] + PARAMS, cred[1], cred[2]);
         Statement s = c.createStatement()) {
-      s.executeUpdate("DROP DATABASE IF EXISTS " + NAME);
       s.executeUpdate(
           "CREATE DATABASE " + NAME + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
     } catch (SQLException e) {
       throw new IllegalStateException("테스트 DB를 만들 수 없습니다: " + e.getMessage(), e);
     }
-    ConnectionProvider p =
-        () -> DriverManager.getConnection(server + NAME + PARAMS, cred[1], cred[2]);
-    createSchema(p);
-    return p;
+    return provider();
   }
 
-  /** C3의 SchemaInitializer가 생기기 전까지는 products 테이블만 만듭니다. */
-  private static void createSchema(ConnectionProvider p) {
-    try (Connection c = p.get();
+  /** shop_db_test를 지웁니다. */
+  public static void drop() {
+    String[] cred = credentials();
+    try (Connection c = DriverManager.getConnection(cred[0] + PARAMS, cred[1], cred[2]);
         Statement s = c.createStatement()) {
-      s.executeUpdate(
-          "CREATE TABLE products (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL,"
-              + " description TEXT, price DECIMAL(10,2) NOT NULL, stock INT NOT NULL)");
+      s.executeUpdate("DROP DATABASE IF EXISTS " + NAME);
     } catch (SQLException e) {
-      throw new IllegalStateException("테스트 스키마를 만들 수 없습니다: " + e.getMessage(), e);
+      throw new IllegalStateException("테스트 DB를 지울 수 없습니다: " + e.getMessage(), e);
     }
+  }
+
+  /**
+   * shop_db_test에 붙는 연결 공급자를 돌려줍니다(DB를 바꾸지 않음).
+   *
+   * @return 연결 공급자
+   */
+  public static ConnectionProvider provider() {
+    String[] cred = credentials();
+    return () -> DriverManager.getConnection(cred[0] + NAME + PARAMS, cred[1], cred[2]);
+  }
+
+  /**
+   * 테스트 DB 접속 정보를 DbConfig로 돌려줍니다.
+   *
+   * @return database가 shop_db_test인 설정
+   */
+  public static DbConfig config() {
+    String[] cred = credentials();
+    Matcher m = URL.matcher(cred[0]);
+    if (!m.matches()) {
+      throw new IllegalStateException("테스트 DB URL 형식이 다릅니다: " + cred[0]);
+    }
+    int port = m.group(2) == null ? 3306 : Integer.parseInt(m.group(2));
+    return new DbConfig(m.group(1), port, cred[1], cred[2], NAME);
   }
 
   /** 환경 변수가 있으면 그것을, 없으면 test.properties를 읽어 [서버 URL, 사용자, 비밀번호]를 돌려줍니다. */

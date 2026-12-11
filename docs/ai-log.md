@@ -35,3 +35,11 @@
   - Tx 안에서 서비스를 다시 부르면 교착이 생길 수 있음 → 같은 스레드의 Tx 중첩을 막고 계획에 규칙으로 적음
   - CSV에서 음수가 텍스트(`'-500`)로 바뀌던 문제, CR로 시작하는 값, 실패 시 반쯤 쓴 파일 → 순수 숫자는 그대로 두고, CR도 막고, 임시 파일에 쓴 뒤 옮김
   - 빈 `tools/`·`config/`가 git에 없어 새 worktree에서 `check.sh build`가 조용히 실패하던 문제 → `check.sh`가 없는 디렉터리를 건너뛰게 고침(main)
+
+## 2026-12-11 코디네이터 세션 C3 (#3)
+- 프롬프트(요지): 계획 Task C3대로 7개 테이블 스키마와 기존 products 마이그레이션, 여러 번 실행해도 같은 결과
+- AI가 작성한 부분: `res/schema.sql`(= `sql/schema.sql`), `SchemaInitializer`, 테스트 7개
+- 발생한 에러와 해결:
+  - MySQL 8.0은 `ADD COLUMN IF NOT EXISTS`를 지원하지 않음 → `information_schema`를 조회해 `PREPARE`/`EXECUTE`로 없을 때만 ALTER하도록 SQL 안에서 처리. 그래서 Workbench에서 이 파일만 실행해도 같은 결과가 남
+  - 원본 코드는 음수 재고 입력을 막지 않아, 기존 DB에 음수가 있으면 CHECK 제약 추가가 실패함 → 제약을 걸기 전에 음수를 0으로 맞추고 테스트로 확인
+- 직접 판단하거나 고친 부분: 앱과 제출용 SQL이 한 파일을 쓰도록 `-- >>> standalone` 구간(DB 생성·USE)을 앱에서만 건너뜀. 두 파일이 같은지 테스트로 확인
