@@ -36,8 +36,8 @@ compile_dir() { # $1=소스 디렉터리 $2=출력 $3=클래스패스
 build() {
   rm -rf out
   compile_dir src out/main "$CP_LIB"
-  compile_dir test out/test "out/main:res:$CP_LIB:$CP_DEV"
   compile_dir tools out/tools "out/main:res:$CP_LIB"
+  compile_dir test out/test "out/main:out/tools:res:$CP_LIB:$CP_DEV"
   echo "build OK"
 }
 
@@ -50,7 +50,7 @@ run_tests() {
   fi
   if [ "${MARKET_SKIP_DB_TESTS:-}" = "1" ]; then args+=(--exclude-tag=db); fi
   if [ ! -d out/test ]; then echo "테스트가 아직 없습니다"; return 0; fi
-  java -cp "out/test:out/main:res:$CP_LIB:$CP_DEV" org.junit.platform.console.ConsoleLauncher execute "${args[@]}"
+  java -cp "out/test:out/main:out/tools:res:$CP_LIB:$CP_DEV" org.junit.platform.console.ConsoleLauncher execute "${args[@]}"
 }
 
 lint() {

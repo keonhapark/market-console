@@ -85,11 +85,11 @@ class LayerRulesTest {
               target(name("printStackTrace")).and(target(owner(assignableTo(Throwable.class)))))
           .allowEmptyShould(true);
 
-  /** 테스트 출력 디렉터리(out/test)의 클래스를 검사 대상에서 뺍니다. */
+  /** 테스트(out/test)와 보조 도구(out/tools) 출력 디렉터리의 클래스를 검사 대상에서 뺍니다. */
   static final class ExcludeTestClasses implements ImportOption {
     @Override
     public boolean includes(Location location) {
-      return !location.contains("/out/test/");
+      return !location.contains("/out/test/") && !location.contains("/out/tools/");
     }
   }
 }
