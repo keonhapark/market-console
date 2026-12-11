@@ -153,6 +153,23 @@
   - 다시 만들기 중간 실패 시 롤백을 확인하는 테스트가 없음 → 트리거로 일부러 실패시켜 전후 행 수가 같은지 확인
   - 결제 완료·배송 중 주문이 너무 적고 신규 고객 등급이 3명뿐 → 최근 구간 상태 비율 조정, 신규 유형 고객은 1건만 주문
 
+## 2026-12-11 21:10 기능 워커 W2 1단계 백엔드 (#13)
+- 프롬프트(요지): 계획 Task W2의 Step 1~4(입력 사례 표 테스트 작성 → 실패 확인 → 주문·입고·판매 이력 DAO와 서비스, 주문 시뮬레이터 구현 → 통과 확인). Review Focus 5(시뮬레이터 실행 중 수정·삭제·종료) 테스트를 핵심으로 하고, 재고 복구와 일괄 발주는 product_id 오름차순으로 처리하기
+- AI가 작성한 부분: `JdbcOrderDao`, `JdbcStockInDao`, `JdbcSalesDao`, `OrderServiceImpl`, `StockInServiceImpl`, `SalesServiceImpl`, `SimulatorServiceImpl`, 테스트 54개(`OrderServiceTest` 23, `StockInServiceTest` 14, `SalesServiceTest` 7, `SimulatorServiceTest` 10), 테스트 지원 클래스(`test/market/testsupport/`)
+- 발생한 에러와 해결:
+  - 상품·고객 DAO 구현(W1·W3)이 아직 없어 테스트와 시뮬레이터를 조립할 수 없음 → 코디네이터에게 물어, 계약 인터페이스를 그대로 구현한 최소 DAO를 `test/market/testsupport/`에만 두기로 함. 상품 삭제 경쟁 테스트는 ProductService.delete 대신 같은 절차(Tx 안에서 isReferenced 확인 후 delete)를 테스트에서 실행
+  - 테스트를 먼저 쓰고 빌드해 컴파일 실패(18개 오류)를 확인한 뒤 구현함
+  - PMD `ReplaceJavaUtilDate` 위반 → 시각을 `java.sql.Timestamp` 대신 `LocalDateTime`으로 주고받음. 이렇게 하면 JVM 시간대가 UTC인 CI에서도 저장 값이 바뀌지 않아 `TZ=UTC`로도 테스트를 돌려 확인함
+  - 같은 주문을 두 스레드가 동시에 취소하면 둘 다 "결제 완료"를 읽고 재고를 두 번 되돌릴 수 있음 → 쓰기 트랜잭션 안의 `findById`가 주문 행을 `FOR UPDATE OF o`로 잠그게 하고 동시 취소 테스트를 추가
+- 직접 판단하거나 고친 부분:
+  - 주문 처리에서 재고를 먼저 잠근 뒤 고객·상품을 읽음. 일반 SELECT가 잠금 이후의 최신 값을 보게 하려는 순서임
+  - 시각은 초 단위로 잘라 저장(DATETIME이 소수 초를 반올림해 23:59:59.7이 다음 날이 되는 것을 막음)
+  - 계약의 `StockInDao.insert`에 시각 인자가 없어 `JdbcStockInDao`가 생성자로 `Clock`을 받아 created_at을 채움
+  - 시뮬레이터는 실행마다 스케줄러를 따로 두고, 정지 시 대기 중인 예약은 버리고 처리 중인 한 건만 끝까지 마치게 한 뒤 최대 1.5초 기다림. 리스너 안에서 stop()을 불러도 자기 스레드를 기다리지 않음
+- 독립 검토(Database Optimizer) 결과 반영: 차단 0건. 권고 가운데 두 가지를 고침
+  - 입고 등록·일괄 발주가 상품을 잠그지 않고 존재만 확인해, 그사이 상품이 지워지면 외래키 오류(1452)가 사용자에게 갈 수 있음 → 등록 전에 `lockStocks`로 product_id 오름차순 잠금 후 확인
+  - 입고 예정일이 MySQL DATE 범위를 넘으면 SQL 오류가 남 → `ValidationException("expected")`로 막고 테스트 2개 추가
+
 ## 2026-12-11 기능 워커 W1 1단계(백엔드) (#12)
 - 프롬프트(요지): 계획 Task W1의 Step 1~4대로 상품·카테고리·통계 DAO와 서비스, 기존 메뉴 1~4를 유지하는 콘솔을 테스트부터 작성하고 AppContext에 연결하기. 재고 덮어쓰기 금지 규칙을 따르기
 - AI가 작성한 부분: `JdbcProductDao`, `JdbcCategoryDao`, `ProductServiceImpl`, `CategoryServiceImpl`, `StatsServiceImpl`, `ConsoleApp`, AppContext의 W1 세 줄, 테스트 59개(입력 사례 표 24개와 경계 사례)
