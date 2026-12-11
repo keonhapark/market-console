@@ -1,6 +1,8 @@
 package market.app;
 
 import market.config.DbConfig;
+import market.dao.AnalyticsDao;
+import market.dao.jdbc.JdbcCustomerDao;
 import market.db.ConnectionProvider;
 import market.db.DriverManagerConnectionProvider;
 import market.db.Tx;
@@ -17,6 +19,8 @@ import market.service.SegmentService;
 import market.service.SimulatorService;
 import market.service.StatsService;
 import market.service.StockInService;
+import market.service.impl.CustomerServiceImpl;
+import market.service.impl.SegmentServiceImpl;
 import market.util.Clock;
 
 /**
@@ -67,8 +71,9 @@ public final class AppContext {
     this.categories = Placeholder.of(CategoryService.class);
     this.stats = Placeholder.of(StatsService.class);
     // W3: 고객·등급
-    this.customers = Placeholder.of(CustomerService.class);
-    this.segments = Placeholder.of(SegmentService.class);
+    this.customers = new CustomerServiceImpl(tx, new JdbcCustomerDao(clock), events);
+    // AnalyticsDao의 JDBC 구현은 W4 담당이라, W4 병합 때 JdbcAnalyticsDao로 바꿉니다.
+    this.segments = new SegmentServiceImpl(tx, Placeholder.of(AnalyticsDao.class), clock);
     // W2: 주문·입고·판매·시뮬레이터
     this.orders = Placeholder.of(OrderService.class);
     this.stockIns = Placeholder.of(StockInService.class);

@@ -75,3 +75,18 @@
   - 다시 만들기가 이름만 같은 사용자 상품을 지움 → 이름과 설명이 모두 같을 때만 삭제
   - 다시 만들기 중간 실패 시 롤백을 확인하는 테스트가 없음 → 트리거로 일부러 실패시켜 전후 행 수가 같은지 확인
   - 결제 완료·배송 중 주문이 너무 적고 신규 고객 등급이 3명뿐 → 최근 구간 상태 비율 조정, 신규 유형 고객은 1건만 주문
+
+## 2026-12-11 기능 워커 W3 (#14, 백엔드 단계)
+- 프롬프트(요지): 계획 Task W3의 Step 1~4대로 고객 DAO·서비스와 고객 등급 규칙·서비스를 테스트부터 작성하고 AppContext에 연결하기. AnalyticsDao JDBC 구현은 W4 담당이라 등급 서비스는 가짜 DAO로 시험하기
+- AI가 작성한 부분: `JdbcCustomerDao`, `CustomerServiceImpl`, `SegmentRules`, `SegmentServiceImpl`, AppContext의 W3 두 줄, 테스트 44개(`CustomerServiceTest` 24, `SegmentServiceTest` 6, `SegmentRulesTest` 14)
+- 발생한 에러와 해결:
+  - 테스트를 먼저 작성해 컴파일 실패(오류 26개)를 확인한 뒤 구현함
+  - PMD `PreserveStackTrace`: 중복 키 오류를 `ValidationException`으로 바꿀 때 원인이 사라짐 → `initCause`로 원래 SQLException을 붙임
+  - 테스트에 넣은 전화번호 숫자 리터럴이 비밀번호 검사(`scan-secrets.sh`)에 걸림 → 다른 숫자로 바꿈
+  - `CustomerDao.insert`에 시각 인자가 없어 created_at을 DB 기본값에 맡기게 되는 문제 → 계약을 바꾸지 않고 `JdbcCustomerDao` 생성자로 `Clock`을 받아 명시적으로 넣음
+- 직접 판단하거나 고친 부분:
+  - C2 Javadoc(중복 이메일은 ConflictException)과 계획 표(ValidationException)가 어긋나 코디네이터에게 물었고, "UNIQUE 입력 중복은 입력칸을 짚는 ValidationException, 참조 중 삭제는 ConflictException" 원칙에 따라 표대로 구현하고 Javadoc 한 줄을 고침
+  - 주문 유무 검사 뒤 다른 연결이 주문을 넣는 경우에도 외래키 오류(1451)를 `ConflictException`으로 바꿔 SQL 원문이 사용자에게 가지 않게 함
+  - 테스트 커버리지 검토 에이전트 의견을 반영해 규칙 우선순위(VIP·이탈 위험이 신규보다 먼저), VIP의 R·F 경계, 값이 같은 수정, 실패 시 이벤트 미발행, 이메일·주소 길이 상한, 전화번호 형식 경계, LIKE 이스케이프 사례를 추가함
+  - 신규 규칙의 "30일 이내"는 30일 전 당일을 포함하는 것으로 정함
+  - 가상 데이터에서 NTILE(5) 점수를 임시 쿼리로 계산해 규칙을 적용해 보니 고객 120명이 VIP 36, 이탈 위험 13, 신규 20, 단골 23, 일반 28로 다섯 등급이 모두 나옴. 실제 DB 통합 테스트는 W4 병합 뒤 추가함
