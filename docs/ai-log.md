@@ -60,3 +60,18 @@
   - C2 코드에서 PMD 6건(`AvoidCatchingGenericException` 등) → 코디네이터 승인을 받아 의도한 코드에 `// NOPMD: <이유>`를 붙이고, 메서드 하나짜리 인터페이스마다 나오는 `ImplicitFunctionalInterface`는 규칙에서 뺌
   - google-java-format이 한글 Javadoc을 다시 접어 `./check.sh lint`가 서식 오류를 냄 → `./check.sh fmt`로 맞춤
 - 직접 판단하거나 고친 부분: 윈도우·macOS MySQL은 `shogo82148/actions-setup-mysql`(세 OS 모두 8.0.46 바이너리 제공)로 설치를 시도하고, 설치나 접속 확인이 실패할 때만 `MARKET_SKIP_DB_TESTS=1`로 DB 테스트를 건너뛰게 함. ArchUnit 검사에서 테스트 클래스(`out/test`)는 제외함. PMD에서 Swing 관용구와 겹치는 규칙(`ConstructorCallsOverridableMethod`, `AccessorMethodGeneration` 등)과 다른 도구가 이미 검사하는 규칙(`SystemPrintln`, `MissingSerialVersionUID`)을 뺌
+
+## 2026-12-11 코디네이터 세션 C4 (#4)
+- 프롬프트(요지): 계획 Task C4대로 고정 씨앗의 가상 데이터 생성기, NOW() 기준 상대 날짜, 기존 상품 보존, 다시 만들기
+- AI가 작성한 부분: `SeedCatalog`(카테고리 6, 상품 40), `tools/market/tools/SeedGenerator`, `res/seed.sql`(= `sql/seed.sql`), `SeedLoader`, 테스트 7개
+- 발생한 에러와 해결:
+  - 기존 상품이 있으면 자동 증가 ID가 밀려 주문 상세가 엉뚱한 상품을 가리킬 수 있음 → 시작할 때 `@pb`, `@cb`, `@ob`에 기존 최대 ID를 담고 모든 ID를 그 뒤에 이어 붙임
+  - 오늘 날짜 주문을 `CURDATE() + 분`으로 만들면 미래 시각 주문이 생김 → 오늘 주문은 `NOW() - n분`으로 생성
+  - 사용자가 가상 카테고리에 자기 상품을 넣은 뒤 다시 만들기를 하면 외래키 때문에 카테고리 삭제가 실패함 → 사용 중인 카테고리는 남기고 `INSERT IGNORE`로 다시 씀
+- 직접 판단하거나 고친 부분: 주문 상태를 무작위가 아니라 최근 주문일수록 결제·배송 중이 많게 생성(오래된 주문이 "결제 완료"로 남는 비현실성 제거). 고객을 큰손·신규·이탈 위험·단골·일반 유형으로 나눠 RFM 등급이 고르게 나오게 함
+- 독립 검토(테스트 분석 에이전트) 결과 반영:
+  - 자정 직후 불러오면 오늘 주문이 0건이 되고 어제가 2배가 됨 → 오늘 주문을 0시~불러온 시각 사이에 비율로 배치. `SET TIMESTAMP`로 00:05·23:59를 흉내 내는 테스트 추가
+  - 사용자가 `user001@example.com` 고객을 먼저 등록하면 시드가 매번 중복 키로 실패 → 가상 이메일을 `seed.cNNN@example.com`으로 변경
+  - 다시 만들기가 이름만 같은 사용자 상품을 지움 → 이름과 설명이 모두 같을 때만 삭제
+  - 다시 만들기 중간 실패 시 롤백을 확인하는 테스트가 없음 → 트리거로 일부러 실패시켜 전후 행 수가 같은지 확인
+  - 결제 완료·배송 중 주문이 너무 적고 신규 고객 등급이 3명뿐 → 최근 구간 상태 비율 조정, 신규 유형 고객은 1건만 주문
