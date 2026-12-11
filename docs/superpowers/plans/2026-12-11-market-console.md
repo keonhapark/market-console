@@ -498,8 +498,26 @@ Expected: 테이블 7개와 외래키 관계 5개(categories–products, custome
   - AI 활용 내역(`docs/ai-log.md` 요약)
 
   PDF로도 저장합니다.
+- [ ] **Step 3b: 용량 예산을 지킵니다**
+
+zip 10MB 예산은 다음과 같습니다(압축 후 추정).
+
+| 항목 | 예산 |
+|---|---|
+| `lib/` jar (커넥터 약 2.4MB, FlatLaf 계열 약 1.8MB) | 4.3MB |
+| 글꼴 서브셋 3종 (D1에서 KS X 1001 한글 2,350자 + 라틴) | 1.2MB 이하 |
+| 소스, SQL, 테스트, 도구, 스크립트, README | 0.6MB |
+| 보고서 PDF (본문 이미지는 JPEG 품질 80) | 1.5MB |
+| 캡처 (1440폭 1배 JPEG 품질 80, 기능별 1장, 약 20장) | 2.0MB |
+
+- 보고서는 zip에 PDF만 넣습니다. docx는 LMS 보고서 첨부와 GitHub 저장소에 둡니다.
+- 예산을 넘으면 다음 순서로 줄입니다.
+  1. 캡처를 대표 화면 위주로 줄이고, 나머지는 GitHub 저장소의 `screenshots/`에 둡니다. README.txt에 링크를 적습니다.
+  2. 그래도 넘으면 교수님 메일로 전체 캡처를 따로 보냅니다(사용자 확인 후).
+- 실행에 필요한 코드, jar, SQL, 보고서는 어떤 경우에도 zip에 남깁니다.
+
 - [ ] **Step 4:** `make-submission.sh`를 작성하고 실행합니다.
-  - `2021203033_박건하_기말과제.zip` 안에 `src/ res/ lib/ sql/ test/ tools/ config/ legacy/ screenshots/ report/(docx, pdf) run.sh run.bat check.sh check.bat scripts/ db.properties.example README.txt`를 담습니다.
+  - `2021203033_박건하_기말과제.zip` 안에 `src/ res/ lib/ sql/ test/ tools/ config/ legacy/ screenshots/ report/(pdf) run.sh run.bat check.sh check.bat scripts/ db.properties.example README.txt`를 담습니다.
   - 마지막에 다음을 검사합니다: 10MB 이하, 실제 비밀번호 미포함(`scripts/scan-secrets.sh`), BOM 없음, `.class`·`__MACOSX`·`.DS_Store` 없음.
   - LMS용으로 같은 zip, `report.pdf`, `ai-log.pdf`를 따로 준비합니다.
 
