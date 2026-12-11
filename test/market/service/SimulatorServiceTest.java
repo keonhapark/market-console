@@ -40,6 +40,9 @@ class SimulatorServiceTest {
     private final OrderService target;
     private final AtomicInteger places = new AtomicInteger();
 
+    /** 0보다 크면 place마다 이만큼 멈춰, 처리 중인 주문이 있을 때의 stop()을 시험합니다. */
+    private volatile long delayMillis;
+
     CountingOrders(OrderService target) {
       this.target = target;
     }
@@ -47,6 +50,14 @@ class SimulatorServiceTest {
     @Override
     public Order place(int customerId, List<OrderLine> lines) {
       places.incrementAndGet();
+      if (delayMillis > 0) {
+        try {
+          TimeUnit.MILLISECONDS.sleep(delayMillis);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException("주문 처리 중 인터럽트", e);
+        }
+      }
       return target.place(customerId, lines);
     }
 
@@ -157,8 +168,8 @@ class SimulatorServiceTest {
 
   @Test
   void concurrentDeleteIsRejectedNotDeadlocked() throws InterruptedException {
-    // 시뮬레이터가 주문을 넣는 동안 그 상품을 지우려 하면, 교착이나 잠금 대기 초과 없이 ConflictException으로 막혀야 합니다.
-    // ProductService.delete(W1)가 병합되기 전이라 같은 절차(Tx 안에서 isReferenced 확인 후 delete)를 테스트에서 실행합니다.
+    // 시뮬레이터가 같은 상품으로 주문을 넣는 동안 실제 ProductService.delete로 지우면, 교착(1213)이나 잠금 대기 초과(1205) 없이
+    // ConflictException으로 막혀야 합니다. 그 밖의 예외(DataAccessException 등)가 나면 assertThrows가 실패합니다.
     f.customer("김가상");
     int p = f.product("텀블러", "1000.00", 100_000);
     sim.start(6000);
@@ -168,22 +179,50 @@ class SimulatorServiceTest {
         Duration.ofSeconds(10),
         () -> {
           for (int i = 0; i < 20; i++) {
-            ConflictException e =
-                assertThrows(
-                    ConflictException.class,
-                    () ->
-                        f.tx.write(c -> {
-                          if (f.productDao.isReferenced(c, p)) {
-                            throw new ConflictException("주문 내역이 있는 상품은 삭제할 수 없습니다");
-                          }
-                          return f.productDao.delete(c, p);
-                        }));
-            assertTrue(e.getMessage().contains("주문"));
+            ConflictException e = assertThrows(ConflictException.class, () -> f.products.delete(p));
+            assertTrue(e.getMessage().contains("주문"), e.getMessage());
           }
         });
     assertTrue(sim.isRunning());
+    int before = f.count("orders");
+    await(() -> f.count("orders") > before, Duration.ofSeconds(5));
     sim.stop();
     assertTrue(f.stock(p) >= 0);
+    assertEquals(1, f.count("products"));
+  }
+
+  @Test
+  void deleteRacingFirstOrderEndsCleanly() throws InterruptedException {
+    // 아직 주문이 없는 상품을 시뮬레이터 가동 중에 지우는 경합입니다. 결과는 삭제 성공, ConflictException, 시뮬레이터 거절 가운데
+    // 하나여야 하고 어느 쪽도 멈추지 않아야 합니다.
+    f.customer("김가상");
+    f.product("기본 상품", "1000.00", 100_000);
+    sim.start(6000);
+    await(() -> f.count("orders") >= 3, Duration.ofSeconds(5));
+
+    AtomicInteger deleted = new AtomicInteger();
+    AtomicInteger conflicts = new AtomicInteger();
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(30),
+        () -> {
+          for (int i = 0; i < 8; i++) {
+            int p = f.product("새 상품" + i, "500.00", 100_000);
+            // 시뮬레이터는 1초마다 상품 목록을 다시 읽으므로, 기다리는 시간을 바꿔 가며 첫 주문 전후를 모두 겨눕니다.
+            TimeUnit.MILLISECONDS.sleep(150L * i);
+            try {
+              f.products.delete(p);
+              deleted.incrementAndGet();
+            } catch (ConflictException e) {
+              conflicts.incrementAndGet();
+            }
+          }
+        });
+
+    assertTrue(sim.isRunning(), "삭제 경합 뒤에도 시뮬레이터가 돌아야 합니다");
+    sim.stop();
+    assertEquals(8, deleted.get() + conflicts.get());
+    assertEquals(1 + conflicts.get(), f.count("products"));
+    assertEquals(counting.places.get(), events.size());
   }
 
   @Test
@@ -196,6 +235,47 @@ class SimulatorServiceTest {
   }
 
   // ---- 표 밖의 경계 사례 ----
+
+  @Test
+  void stopWaitsForInFlightOrder() throws InterruptedException {
+    // 처리 중인 주문이 있으면 stop()은 그 주문과 스레드가 끝날 때까지 기다립니다. 반환 뒤에는 스레드가 없고 이벤트도 더 생기지 않습니다.
+    f.customer("김가상");
+    f.product("텀블러", "1000.00", 100_000);
+    counting.delayMillis = 400;
+    sim.start(6000);
+    await(() -> counting.places.get() >= 1, Duration.ofSeconds(5));
+
+    long t0 = System.nanoTime();
+    sim.stop();
+    long tookMs = (System.nanoTime() - t0) / 1_000_000;
+
+    assertTrue(tookMs < 2000, "stop()이 " + tookMs + "ms 걸렸습니다");
+    assertFalse(simulatorThreadAlive(), "stop() 반환 뒤 시뮬레이터 스레드가 남아 있습니다");
+    assertEquals(counting.places.get(), events.size(), "처리 중이던 주문의 이벤트가 빠졌습니다");
+    int after = events.size();
+    TimeUnit.MILLISECONDS.sleep(300);
+    assertEquals(after, events.size());
+  }
+
+  @Test
+  void stopGivesUpOnStuckOrderWithinTwoSeconds() throws InterruptedException {
+    // 주문 한 건이 끝나지 않아도 stop()은 2초 안에 돌아오고, 인터럽트로 스레드를 끝내며, 늦은 이벤트를 내보내지 않습니다.
+    f.customer("김가상");
+    f.product("텀블러", "1000.00", 100_000);
+    counting.delayMillis = 5000;
+    sim.start(6000);
+    await(() -> counting.places.get() >= 1, Duration.ofSeconds(5));
+
+    long t0 = System.nanoTime();
+    sim.stop();
+    long tookMs = (System.nanoTime() - t0) / 1_000_000;
+
+    assertTrue(tookMs < 2000, "stop()이 " + tookMs + "ms 걸렸습니다");
+    assertFalse(sim.isRunning());
+    assertFalse(simulatorThreadAlive(), "stop() 반환 뒤 시뮬레이터 스레드가 남아 있습니다");
+    TimeUnit.MILLISECONDS.sleep(300);
+    assertEquals(0, events.size(), "포기한 주문의 이벤트가 나갔습니다");
+  }
 
   @Test
   void concurrentEditWhileRunningDoesNotDeadlock() throws InterruptedException {

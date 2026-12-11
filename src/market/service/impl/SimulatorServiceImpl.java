@@ -36,8 +36,8 @@ import market.util.Clock;
  * <p>데몬 스레드 1개짜리 스케줄러가 평균 60/rate초 간격(지수분포)으로 가상 고객의 주문을 만들어 실제 {@link OrderService#place}로 넣습니다.
  * 재고 잠금과 교착 방지는 주문 서비스가 맡고, 이 클래스는 트랜잭션을 직접 열지 않고 고객·상품 목록을 읽을 때만 {@code Tx.read}를 씁니다.
  *
- * <p>정지: 대기 중인 다음 주문을 버리고, 처리 중인 주문 한 건은 끝까지 마치게 둔 뒤 최대 1.5초 기다립니다. 그래도 끝나지 않으면 스레드를 인터럽트하고 돌아옵니다.
- * 리스너는 시뮬레이터 스레드에서 호출되므로 화면은 직접 EDT로 넘겨야 합니다.
+ * <p>정지: 대기 중인 다음 주문을 버리고, 처리 중인 주문 한 건을 끝까지 마치게 둔 뒤 스레드가 끝날 때까지 최대 1.5초 기다립니다. 그래도 끝나지 않으면 스레드를
+ * 인터럽트하고 0.3초 더 기다린 뒤 돌아오며, 그 주문의 이벤트는 내보내지 않습니다. 리스너는 시뮬레이터 스레드에서 호출되므로 화면은 직접 EDT로 넘겨야 합니다.
  */
 public final class SimulatorServiceImpl implements SimulatorService {
   /** 시뮬레이터 스레드 이름의 앞부분. */
@@ -51,8 +51,11 @@ public final class SimulatorServiceImpl implements SimulatorService {
 
   private static final Logger LOG = Logger.getLogger(SimulatorServiceImpl.class.getName());
 
-  /** stop()이 처리 중인 주문을 기다리는 최대 시간(2초 제한 안쪽). */
+  /** stop()이 처리 중인 주문과 스레드 종료를 기다리는 최대 시간(2초 제한 안쪽). */
   private static final long STOP_WAIT_MILLIS = 1500;
+
+  /** 제때 끝나지 않아 인터럽트한 뒤 스레드 종료를 더 기다리는 시간. */
+  private static final long INTERRUPT_WAIT_MILLIS = 300;
 
   /** 고객·상품 목록을 다시 읽는 간격. */
   private static final long CATALOG_TTL_NANOS = TimeUnit.SECONDS.toNanos(1);
@@ -131,15 +134,36 @@ public final class SimulatorServiceImpl implements SimulatorService {
     if (Thread.currentThread() == run.thread) { // NOPMD: 같은 스레드 객체인지 확인합니다
       return;
     }
+    // 실행기 종료(awaitTermination)만으로는 워커 스레드가 아직 살아 있을 수 있어 스레드 join까지 기다립니다.
+    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(STOP_WAIT_MILLIS);
     try {
-      if (!run.executor.awaitTermination(STOP_WAIT_MILLIS, TimeUnit.MILLISECONDS)) {
+      boolean done =
+          run.executor.awaitTermination(STOP_WAIT_MILLIS, TimeUnit.MILLISECONDS)
+              && joinUntil(run.thread, deadline);
+      if (!done) {
         LOG.warning("시뮬레이터가 제때 멈추지 않아 스레드를 인터럽트합니다");
+        // 늦게 끝난 주문의 이벤트가 stop() 반환 뒤에 나가지 않게 먼저 표시합니다.
+        run.abandoned = true;
         run.executor.shutdownNow();
+        joinUntil(run.thread, deadline + TimeUnit.MILLISECONDS.toNanos(INTERRUPT_WAIT_MILLIS));
       }
     } catch (InterruptedException e) {
+      run.abandoned = true;
       run.executor.shutdownNow();
       Thread.currentThread().interrupt();
     }
+  }
+
+  /** 마감 시각(System.nanoTime 기준)까지 스레드 종료를 기다리고, 끝났으면 true입니다. */
+  private static boolean joinUntil(Thread t, long deadlineNanos) throws InterruptedException {
+    if (t == null) {
+      return true;
+    }
+    long leftMillis = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+    if (leftMillis > 0) {
+      t.join(leftMillis);
+    }
+    return !t.isAlive();
   }
 
   @Override
@@ -182,6 +206,10 @@ public final class SimulatorServiceImpl implements SimulatorService {
     private final ScheduledThreadPoolExecutor executor;
     private final Random random;
     private volatile Thread thread;
+
+    /** stop()이 기다리다 포기한 실행입니다. 이후 끝난 주문의 이벤트는 내보내지 않습니다. */
+    private volatile boolean abandoned;
+
     private Catalog catalog;
 
     /** 가장 최근에 예약한 작업의 번호. 속도를 바꿔 다시 예약하면 이전 예약은 번호가 달라 그냥 끝납니다. */
@@ -233,7 +261,10 @@ public final class SimulatorServiceImpl implements SimulatorService {
         return;
       }
       try {
-        emit(attempt(this));
+        SimEvent e = attempt(this);
+        if (!abandoned) {
+          emit(e);
+        }
       } finally {
         scheduleNext();
       }
@@ -253,6 +284,9 @@ public final class SimulatorServiceImpl implements SimulatorService {
       cat = catalog(run);
     } catch (AppException e) {
       return rejected(null, "", BigDecimal.ZERO, e.getMessage());
+    } catch (RuntimeException e) { // NOPMD: 예상 못 한 오류도 스레드를 멈추지 않고 거절 이벤트로 알립니다
+      LOG.log(Level.WARNING, "시뮬레이터 목록 조회 실패", e);
+      return rejected(null, "", BigDecimal.ZERO, "고객·상품 목록을 읽지 못했습니다");
     }
     if (cat.customers().isEmpty()) {
       return rejected(null, "", BigDecimal.ZERO, "가상 고객이 없습니다");

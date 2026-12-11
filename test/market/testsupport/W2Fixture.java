@@ -9,7 +9,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import market.TestDb;
+import market.dao.jdbc.JdbcCategoryDao;
+import market.dao.jdbc.JdbcCustomerDao;
 import market.dao.jdbc.JdbcOrderDao;
+import market.dao.jdbc.JdbcProductDao;
 import market.dao.jdbc.JdbcSalesDao;
 import market.dao.jdbc.JdbcStockInDao;
 import market.db.ConnectionProvider;
@@ -24,13 +27,15 @@ import market.event.OrdersChanged;
 import market.event.ProductsChanged;
 import market.event.StockInsChanged;
 import market.service.OrderService;
+import market.service.ProductService;
 import market.service.SalesService;
 import market.service.StockInService;
 import market.service.impl.OrderServiceImpl;
+import market.service.impl.ProductServiceImpl;
 import market.service.impl.SalesServiceImpl;
 import market.service.impl.StockInServiceImpl;
 
-/** W2 서비스 테스트의 공용 준비물입니다. 만들 때마다 테스트 DB를 새로 만들고, W2 DAO·서비스 구현과 테스트용 상품·고객 DAO를 조립합니다. */
+/** W2 서비스 테스트의 공용 준비물입니다. 만들 때마다 테스트 DB를 새로 만들고, 실제 DAO·서비스 구현(W1 상품, W3 고객 포함)을 조립합니다. */
 public final class W2Fixture {
   /** 테스트 시계의 시작 시각(한국 시각). */
   public static final LocalDateTime START = LocalDateTime.of(2026, 12, 11, 10, 0);
@@ -39,8 +44,8 @@ public final class W2Fixture {
   public final Tx tx = new Tx(db);
   public final EventBus bus = new EventBus();
   public final MutableClock clock = new MutableClock(START);
-  public final TestProductDao productDao = new TestProductDao();
-  public final TestCustomerDao customerDao = new TestCustomerDao();
+  public final JdbcProductDao productDao = new JdbcProductDao(clock);
+  public final JdbcCustomerDao customerDao = new JdbcCustomerDao(clock);
   public final JdbcOrderDao orderDao = new JdbcOrderDao();
   public final JdbcStockInDao stockInDao = new JdbcStockInDao(clock);
   public final JdbcSalesDao salesDao = new JdbcSalesDao();
@@ -49,6 +54,8 @@ public final class W2Fixture {
   public final StockInService stockIns =
       new StockInServiceImpl(tx, stockInDao, productDao, bus, clock);
   public final SalesService sales = new SalesServiceImpl(tx, salesDao);
+  public final ProductService products =
+      new ProductServiceImpl(tx, productDao, new JdbcCategoryDao(clock), bus);
 
   /** 발행된 이벤트를 순서대로 모읍니다. */
   public final List<AppEvent> events = new CopyOnWriteArrayList<>();
