@@ -172,7 +172,7 @@ class SegmentServiceTest {
     }
 
     @Override
-    public Map<Integer, Double> avgDailySales(Connection c, LocalDate today, int windowDays) {
+    public Map<Integer, Double> avgDailySales(Connection c, LocalDateTime now, int windowDays) {
       throw new UnsupportedOperationException();
     }
 

@@ -209,3 +209,20 @@
   - 음수 재고를 만들려 해도 `chk_products_nonneg` CHECK 제약이 막음 → 테스트 안에서만 `ALTER CHECK … NOT ENFORCED`로 끄고 검사기가 음수를 잡는지 확인함
   - 로컬에서 여러 세션이 같은 `shop_db_test`를 동시에 지우고 만들어, 다른 세션의 DB 테스트가 "Unknown database"나 "database exists"로 실패함 → PR 코드와 무관한 환경 경합으로 판단하고 DB 테스트를 다시 돌리거나 `MARKET_SKIP_DB_TESTS=1`로 구분해 확인함
 - 직접 판단하거나 고친 부분: 계획의 "현재 재고 = 기준 재고 + Σ 입고 확정 − Σ 취소 안 된 주문 수량"을, 상품별 역산 기준 재고(재고 − Σ 입고 확정 + Σ 취소 안 된 주문 수량)가 스냅숏 때와 같은지로 검사하도록 바꿈. 이렇게 하면 스냅숏에 이미 있던 주문·입고를 따로 빼지 않아도 됨. 스냅숏 뒤에 추가된 상품은 기준 재고가 없으므로 장부 검사에서 뺌
+
+## 2026-12-11 기능 워커 W4 1단계 백엔드 (#15)
+- 프롬프트(요지): 계획 Task W4의 Step 1~4(테스트 → 실패 확인 → DAO·서비스 구현 → 통과 확인, AppContext 연결). W3가 쓰는 `rfm`, `avgDailySales`, `plannedIncoming`을 먼저 끝내 PR로 올리기
+- AI가 작성한 부분: `JdbcAnalyticsDao`, `AnalyticsServiceImpl`, `ForecastServiceImpl`, `CardPriority`, AppContext의 W4 두 줄, 테스트 3개 클래스(26개)와 테스트 도우미 `SalesFixture`, `ProductSearchOnlyDao`
+- 발생한 에러와 해결:
+  - `CardPriority`의 정적 메서드 이름을 `score`로 지었더니 레코드 접근자 `score()`와 겹쳐 `CardPriority::score` 메서드 참조가 모호하다는 컴파일 오류가 남 → 정적 메서드를 `scores`로 바꿈
+  - PMD `CheckResultSet`이 집계 쿼리의 `rs.next()` 반환값을 버린다고 지적함 → 행이 없으면 `SQLException`을 던지는 `requireRow`로 바꿈
+  - 처음에 시각을 `Timestamp.valueOf`로 넘겼는데, 접속 URL이 세션 시간대를 `+09:00`으로 고정하므로 JVM 기본 시간대가 UTC인 CI에서는 9시간 밀릴 수 있음 → `LocalDateTime`을 `setObject`/`getObject`로 그대로 주고받음
+- 직접 판단하거나 고친 부분:
+  - 일평균 판매량은 인터페이스 설명대로 "오늘 이전 14일"(어제까지의 완결된 날)로 계산하고 오늘 판매는 넣지 않음
+  - 평균 객단가는 오늘 주문 기준, 품절 임박 수는 `stock < safety_stock`인 상품 수
+  - `rfm`의 첫 주문 시각은 180일 기간과 상관없이 고객의 가장 이른 주문(취소 제외)으로 둠. 기간 안 첫 주문으로 두면 오래된 고객이 W3의 "신규"로 잘못 분류될 수 있어서
+  - 추천 수량의 올림은 `1/14 × 14`가 1을 살짝 넘는 부동소수 오차로 1이 커지지 않도록 아주 작은 값을 빼고 올림
+  - W1의 `JdbcProductDao`가 아직 없어 예측 테스트는 테스트 전용 최소 `ProductDao`를 쓰고, AppContext의 상품 DAO는 W1이 넣을 때까지 자리표시자로 둠
+- 독립 검토 결과 반영:
+  - DB 검토 에이전트: `NTILE(5)`가 주문 수·금액이 같은 고객도 id 순서에 따라 경계 양쪽으로 나눠, 이력이 같은 두 고객이 다른 등급이 될 수 있음(시드 데이터에서 실제로 확인됨) → NTILE 뒤에 `MAX(…) OVER (PARTITION BY 값)`으로 같은 값끼리 위 구간 점수로 맞춤. 고치기 전 코드에서 실패하는 `rfmTiesGetSameScore` 추가
+  - 테스트 분석 에이전트: 계획 표의 숫자로는 평균 객단가를 오늘 기준으로 내든 이틀 치로 내든 같은 20000이 나와 구분되지 않고, `rfmUsesNtile`은 R·F·M 순위가 같아 열을 바꿔 써도 통과함 → 두 경우를 가르는 테스트(`kpiAverageOrderValueUsesTodayOnly`, `rfmScoresColumnsIndependently`)를 추가. 일평균 기간의 0시 경계, 입고 예정 여러 건 합산, 첫 주문에서 취소 제외, 고객 5명 미만일 때 NTILE 상한도 테스트로 고정
