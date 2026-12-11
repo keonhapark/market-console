@@ -8,9 +8,14 @@ import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import market.app.AppContext;
+import market.app.Preferences;
 import market.config.DbConfig;
 import market.error.AppException;
+import market.ui.login.LoginDialog;
 import market.ui.pages.Pages;
+import market.ui.pages.settings.UiSettings;
+import market.ui.pages.simulator.ShellHooks;
+import market.ui.palette.PaletteCommands;
 import market.ui.shell.AppShell;
 import market.ui.shell.GlobalErrorHandler;
 import market.ui.shell.PageRegistry;
@@ -24,16 +29,35 @@ final class GuiLauncher {
   static void launch() {
     SwingUtilities.invokeLater(() -> {
       Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED);
+      Preferences prefs = new Preferences();
+      UiSettings.apply(prefs);
       AppContext ctx = connect(DbConfig.load(Main.DB_PROPERTIES));
-      if (ctx == null) {
-        return;
+      if (ctx != null) {
+        loginAndOpen(ctx, prefs);
       }
-      PageRegistry registry = new PageRegistry();
-      Pages.registerAll(registry, ctx);
-      AppShell shell = new AppShell(ctx, registry);
-      GlobalErrorHandler.install(shell);
-      shell.open();
     });
+  }
+
+  /** 로그인 창을 띄우고, 로그인하면 셸을 엽니다. 로그아웃하면 셸을 닫고 다시 로그인 창으로 돌아갑니다. */
+  private static void loginAndOpen(AppContext ctx, Preferences prefs) {
+    if (LoginDialog.show(ctx.auth()).isEmpty()) {
+      ctx.simulator().stop();
+      return;
+    }
+    PageRegistry registry = new PageRegistry();
+    Pages.registerAll(registry, ctx);
+    AppShell shell = new AppShell(ctx, registry);
+    GlobalErrorHandler.install(shell);
+    ShellHooks.connect(ctx, shell);
+    PaletteCommands.install(
+        shell,
+        prefs,
+        () -> {
+          ctx.simulator().stop();
+          shell.frame().dispose();
+          SwingUtilities.invokeLater(() -> loginAndOpen(ctx, prefs));
+        });
+    shell.open();
   }
 
   /** 접속에 성공할 때까지 설정을 묻습니다. 사용자가 취소하면 null을 돌려줍니다. */

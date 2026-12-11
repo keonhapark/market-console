@@ -83,6 +83,16 @@ public final class PaletteSearch {
     return List.copyOf(result);
   }
 
+  /**
+   * 명령만 검색합니다. DB를 부르지 않으므로 EDT에서 바로 써도 되고, DB 장애와 상관없이 항상 동작합니다.
+   *
+   * @param q 입력(null 가능)
+   * @return 명령 결과(최대 20개)
+   */
+  public List<PaletteItem> commands(String q) {
+    return searchCommands(q == null ? "" : q.strip(), MAX_RESULTS);
+  }
+
   /** DB 결과를 상품, 고객, 주문 순으로 모읍니다. 두 글자 미만이면 조회하지 않습니다. */
   private List<PaletteItem> searchData(String query) {
     List<PaletteItem> out = new ArrayList<>();

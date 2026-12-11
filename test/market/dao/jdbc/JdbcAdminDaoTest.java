@@ -2,6 +2,7 @@ package market.dao.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
@@ -49,6 +50,18 @@ class JdbcAdminDaoTest {
     try (Connection c = provider.get()) {
       assertTrue(dao.findByUsername(c, "nobody").isEmpty());
       assertEquals(0, dao.count(c));
+    }
+  }
+
+  @Test
+  void updatePassword() throws SQLException {
+    try (Connection c = provider.get()) {
+      int id = dao.insert(c, "boss", new byte[] {1}, new byte[] {2});
+      assertTrue(dao.updatePassword(c, id, new byte[] {7, 7}, new byte[] {8}));
+      Admin a = dao.findByUsername(c, "boss").orElseThrow();
+      assertArrayEquals(new byte[] {7, 7}, a.passwordHash());
+      assertArrayEquals(new byte[] {8}, a.salt());
+      assertFalse(dao.updatePassword(c, id + 100, new byte[] {1}, new byte[] {1}));
     }
   }
 

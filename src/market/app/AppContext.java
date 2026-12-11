@@ -15,8 +15,15 @@ import market.dao.jdbc.JdbcSalesDao;
 import market.dao.jdbc.JdbcStockInDao;
 import market.db.ConnectionProvider;
 import market.db.DriverManagerConnectionProvider;
+import market.db.SeedLoader;
 import market.db.Tx;
+import market.error.ConflictException;
+import market.event.CategoriesChanged;
+import market.event.CustomersChanged;
 import market.event.EventBus;
+import market.event.OrdersChanged;
+import market.event.ProductsChanged;
+import market.event.StockInsChanged;
 import market.service.AnalyticsService;
 import market.service.AuthService;
 import market.service.CategoryService;
@@ -117,6 +124,35 @@ public final class AppContext {
             new JdbcAdminDao(clock),
             new PasswordHasher(PasswordHasher.PRODUCTION_ITERATIONS),
             clock);
+  }
+
+  /**
+   * 가상 데이터를 지우고 다시 넣은 뒤 화면이 새로 고치도록 이벤트를 발행합니다. 오래 걸리므로 EDT 밖에서 부릅니다.
+   *
+   * @throws ConflictException 주문 시뮬레이터가 실행 중일 때
+   */
+  public void reseedDemoData() {
+    requireSimulatorStopped(simulator);
+    new SeedLoader(connections).reseed();
+    events.publish(new ProductsChanged());
+    events.publish(new CategoriesChanged());
+    events.publish(new CustomersChanged());
+    events.publish(new OrdersChanged());
+    events.publish(new StockInsChanged());
+  }
+
+  /** 시뮬레이터가 도는 중에 다시 만들면 들고 있는 상품·고객 ID가 사라지므로 거절합니다. */
+  static void requireSimulatorStopped(SimulatorService simulator) {
+    boolean running;
+    try {
+      running = simulator.isRunning();
+    } catch (UnsupportedOperationException e) {
+      // 아직 구현이 없는 자리표시자는 실행 중일 수 없습니다.
+      running = false;
+    }
+    if (running) {
+      throw new ConflictException("주문 시뮬레이터가 실행 중입니다. 정지한 뒤 다시 시도해 주세요");
+    }
   }
 
   /**
