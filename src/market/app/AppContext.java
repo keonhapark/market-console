@@ -2,7 +2,12 @@ package market.app;
 
 import market.config.DbConfig;
 import market.dao.AnalyticsDao;
+import market.dao.CategoryDao;
+import market.dao.ProductDao;
+import market.dao.jdbc.JdbcAdminDao;
+import market.dao.jdbc.JdbcCategoryDao;
 import market.dao.jdbc.JdbcCustomerDao;
+import market.dao.jdbc.JdbcProductDao;
 import market.db.ConnectionProvider;
 import market.db.DriverManagerConnectionProvider;
 import market.db.Tx;
@@ -19,8 +24,13 @@ import market.service.SegmentService;
 import market.service.SimulatorService;
 import market.service.StatsService;
 import market.service.StockInService;
+import market.service.impl.AuthServiceImpl;
+import market.service.impl.CategoryServiceImpl;
 import market.service.impl.CustomerServiceImpl;
+import market.service.impl.PasswordHasher;
+import market.service.impl.ProductServiceImpl;
 import market.service.impl.SegmentServiceImpl;
+import market.service.impl.StatsServiceImpl;
 import market.util.Clock;
 
 /**
@@ -67,9 +77,11 @@ public final class AppContext {
     this.clock = clock;
     this.tx = new Tx(connections);
     // W1: 상품·카테고리·통계
-    this.products = Placeholder.of(ProductService.class);
-    this.categories = Placeholder.of(CategoryService.class);
-    this.stats = Placeholder.of(StatsService.class);
+    ProductDao productDao = new JdbcProductDao(clock);
+    CategoryDao categoryDao = new JdbcCategoryDao(clock);
+    this.products = new ProductServiceImpl(tx, productDao, categoryDao, events);
+    this.categories = new CategoryServiceImpl(tx, categoryDao, events);
+    this.stats = new StatsServiceImpl(tx, productDao);
     // W3: 고객·등급
     this.customers = new CustomerServiceImpl(tx, new JdbcCustomerDao(clock), events);
     // AnalyticsDao의 JDBC 구현은 W4 담당이라, W4 병합 때 JdbcAnalyticsDao로 바꿉니다.
@@ -83,7 +95,12 @@ public final class AppContext {
     this.analytics = Placeholder.of(AnalyticsService.class);
     this.forecast = Placeholder.of(ForecastService.class);
     // W5: 로그인
-    this.auth = Placeholder.of(AuthService.class);
+    this.auth =
+        new AuthServiceImpl(
+            tx,
+            new JdbcAdminDao(clock),
+            new PasswordHasher(PasswordHasher.PRODUCTION_ITERATIONS),
+            clock);
   }
 
   /**
