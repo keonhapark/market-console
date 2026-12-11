@@ -3,11 +3,16 @@ package market.app;
 import market.config.DbConfig;
 import market.dao.AnalyticsDao;
 import market.dao.CategoryDao;
+import market.dao.CustomerDao;
 import market.dao.ProductDao;
 import market.dao.jdbc.JdbcAdminDao;
+import market.dao.jdbc.JdbcAnalyticsDao;
 import market.dao.jdbc.JdbcCategoryDao;
 import market.dao.jdbc.JdbcCustomerDao;
+import market.dao.jdbc.JdbcOrderDao;
 import market.dao.jdbc.JdbcProductDao;
+import market.dao.jdbc.JdbcSalesDao;
+import market.dao.jdbc.JdbcStockInDao;
 import market.db.ConnectionProvider;
 import market.db.DriverManagerConnectionProvider;
 import market.db.Tx;
@@ -24,13 +29,19 @@ import market.service.SegmentService;
 import market.service.SimulatorService;
 import market.service.StatsService;
 import market.service.StockInService;
+import market.service.impl.AnalyticsServiceImpl;
 import market.service.impl.AuthServiceImpl;
 import market.service.impl.CategoryServiceImpl;
 import market.service.impl.CustomerServiceImpl;
+import market.service.impl.ForecastServiceImpl;
+import market.service.impl.OrderServiceImpl;
 import market.service.impl.PasswordHasher;
 import market.service.impl.ProductServiceImpl;
+import market.service.impl.SalesServiceImpl;
 import market.service.impl.SegmentServiceImpl;
+import market.service.impl.SimulatorServiceImpl;
 import market.service.impl.StatsServiceImpl;
+import market.service.impl.StockInServiceImpl;
 import market.util.Clock;
 
 /**
@@ -83,17 +94,22 @@ public final class AppContext {
     this.categories = new CategoryServiceImpl(tx, categoryDao, events);
     this.stats = new StatsServiceImpl(tx, productDao);
     // W3: 고객·등급
+    AnalyticsDao analyticsDao = new JdbcAnalyticsDao();
     this.customers = new CustomerServiceImpl(tx, new JdbcCustomerDao(clock), events);
-    // AnalyticsDao의 JDBC 구현은 W4 담당이라, W4 병합 때 JdbcAnalyticsDao로 바꿉니다.
-    this.segments = new SegmentServiceImpl(tx, Placeholder.of(AnalyticsDao.class), clock);
+    this.segments = new SegmentServiceImpl(tx, analyticsDao, clock);
     // W2: 주문·입고·판매·시뮬레이터
-    this.orders = Placeholder.of(OrderService.class);
-    this.stockIns = Placeholder.of(StockInService.class);
-    this.sales = Placeholder.of(SalesService.class);
-    this.simulator = Placeholder.of(SimulatorService.class);
-    // W4: 분석·예측
-    this.analytics = Placeholder.of(AnalyticsService.class);
-    this.forecast = Placeholder.of(ForecastService.class);
+    CustomerDao customerDao = new JdbcCustomerDao(clock);
+    this.orders =
+        new OrderServiceImpl(tx, new JdbcOrderDao(), productDao, customerDao, events, clock);
+    this.stockIns =
+        new StockInServiceImpl(tx, new JdbcStockInDao(clock), productDao, events, clock);
+    this.sales = new SalesServiceImpl(tx, new JdbcSalesDao());
+    // 앱에서는 실행할 때마다 다른 주문이 나오도록 시드를 시각에서 가져옵니다. 테스트는 고정 시드를 넘깁니다.
+    this.simulator =
+        new SimulatorServiceImpl(orders, customerDao, productDao, tx, clock, System.nanoTime());
+    // W4: 분석·예측(상품 목록은 W1의 상품 DAO를 함께 씀)
+    this.analytics = new AnalyticsServiceImpl(tx, analyticsDao, events, clock);
+    this.forecast = new ForecastServiceImpl(tx, analyticsDao, productDao, events, clock);
     // W5: 로그인
     this.auth =
         new AuthServiceImpl(
