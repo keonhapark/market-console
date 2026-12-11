@@ -23,6 +23,8 @@
     <exclude name="UseVarargs"/>
     <!-- 리스너 인터페이스 구현에서 쓰지 않는 매개변수(ActionEvent 등)가 흔합니다. -->
     <exclude name="UnusedFormalParameter"/>
+    <!-- 메서드가 하나인 DAO·서비스 인터페이스는 람다용이 아니므로 @FunctionalInterface를 요구하지 않습니다. -->
+    <exclude name="ImplicitFunctionalInterface"/>
   </rule>
 
   <rule ref="category/java/errorprone.xml">
