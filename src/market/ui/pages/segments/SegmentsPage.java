@@ -50,6 +50,7 @@ import market.ui.components.Toast;
 import market.ui.components.Tone;
 import market.ui.components.Ui;
 import market.ui.components.charts.DonutChart;
+import market.ui.components.charts.DonutLegend;
 import market.ui.shell.AppShell;
 import market.ui.shell.NavGroup;
 import market.ui.shell.Page;
@@ -78,6 +79,7 @@ public final class SegmentsPage implements Page {
   private final JPanel view = new JPanel(rootCards);
   private final Map<Segment, SegmentCard> cards = new EnumMap<>(Segment.class);
   private final DonutChart donut = new DonutChart();
+  private final DonutLegend donutLegend = new DonutLegend();
   private final SegmentedControl filter;
   private final DataTable<CustomerSegment> table = new DataTable<>(columns());
   private EmptyState error = new EmptyState("triangle-alert", "", "");
@@ -135,6 +137,7 @@ public final class SegmentsPage implements Page {
     Card donutCard = new Card("매출 비중");
     donut.setPreferredSize(new Dimension(200, 220));
     donutCard.add(donut, BorderLayout.CENTER);
+    donutCard.add(donutLegend, BorderLayout.SOUTH);
     JPanel donutWrap = new JPanel(new BorderLayout());
     donutWrap.setOpaque(false);
     donutWrap.add(donutCard, BorderLayout.NORTH);
@@ -243,6 +246,7 @@ public final class SegmentsPage implements Page {
       values.add(revenue.getOrDefault(s, 0.0));
     }
     donut.setSlices(labels, values);
+    donutLegend.setItems(labels, values);
     table.setLoading(false);
     applyFilter();
     rootCards.show(view, "content");

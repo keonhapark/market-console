@@ -1,20 +1,12 @@
 package market.ui.pages.stats;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GridLayout;
-import java.awt.RenderingHints;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import javax.swing.BorderFactory;
-import javax.swing.Icon;
 import javax.swing.JComponent;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import market.app.AppContext;
 import market.domain.CategoryStats;
@@ -32,16 +24,15 @@ import market.ui.components.KpiCard;
 import market.ui.components.Tone;
 import market.ui.components.Ui;
 import market.ui.components.charts.DonutChart;
+import market.ui.components.charts.DonutLegend;
 import market.ui.pages.common.LoadPanel;
 import market.ui.pages.common.Reloader;
 import market.ui.shell.NavGroup;
 import market.ui.shell.Page;
-import market.ui.theme.Fonts;
 
 /** 상품 통계 화면(A05)입니다. 지표 4개와 카테고리별 재고 금액(도넛과 표)을 보여 줍니다. */
 public final class StatsPage implements Page {
   private static final int GAP = 20;
-  private static final int DOT = 10;
 
   private final AppContext ctx;
   private final JPanel view = new JPanel(new BorderLayout());
@@ -50,7 +41,7 @@ public final class StatsPage implements Page {
   private final KpiCard stock = new KpiCard("총재고");
   private final KpiCard value = new KpiCard("재고 금액");
   private final DonutChart donut = new DonutChart();
-  private final JPanel legend = new JPanel(new GridLayout(0, 1, 0, 6));
+  private final DonutLegend legend = new DonutLegend();
   private final DataTable<CategoryStats> table;
   private final LoadPanel body;
   private final Reloader<Data> reloader;
@@ -97,8 +88,6 @@ public final class StatsPage implements Page {
 
     Card chart = new Card("카테고리별 재고 금액");
     donut.setPreferredSize(new Dimension(240, 240));
-    legend.setOpaque(false);
-    legend.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
     chart.add(donut, BorderLayout.CENTER);
     chart.add(legend, BorderLayout.SOUTH);
 
@@ -130,47 +119,16 @@ public final class StatsPage implements Page {
     stock.setValue(count(s.totalStock()), null, Tone.NEUTRAL);
     value.setValue(Formats.won(s.inventoryValue()), null, Tone.NEUTRAL);
     List<CategoryStats> list = data.categories();
-    donut.setSlices(
-        list.stream().map(CategoryStats::categoryName).toList(),
-        list.stream().map(c -> c.inventoryValue().doubleValue()).toList());
-    legend.removeAll();
-    for (int i = 0; i < list.size(); i++) {
-      // 글자는 기본색으로 두고 점만 계열색으로 그립니다(옅은 계열색 글자는 다크에서 읽기 어렵습니다).
-      JLabel item =
-          new JLabel(list.get(i).categoryName(), dot(DonutChart.colorAt(i)), JLabel.LEADING);
-      item.setFont(Fonts.regular(12));
-      legend.add(item);
-    }
-    legend.revalidate();
+    List<String> names = list.stream().map(CategoryStats::categoryName).toList();
+    List<Double> values = list.stream().map(c -> c.inventoryValue().doubleValue()).toList();
+    donut.setSlices(names, values);
+    legend.setItems(names, values);
     table.setRows(list);
     body.showContent();
   }
 
   private static String count(long v) {
     return String.format(Locale.KOREA, "%,d개", v);
-  }
-
-  private static Icon dot(Color color) {
-    return new Icon() {
-      @Override
-      public void paintIcon(Component c, Graphics g, int x, int y) {
-        Graphics2D g2 = (Graphics2D) g.create();
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setColor(color);
-        g2.fillOval(x, y, DOT, DOT);
-        g2.dispose();
-      }
-
-      @Override
-      public int getIconWidth() {
-        return DOT;
-      }
-
-      @Override
-      public int getIconHeight() {
-        return DOT;
-      }
-    };
   }
 
   /** 표를 돌려줍니다(테스트용). */
