@@ -10,8 +10,17 @@ import java.util.logging.Logger;
 public final class EventBus {
   private static final Logger LOG = Logger.getLogger(EventBus.class.getName());
 
-  /** 구독 한 건. 전달 중에 해제돼도 안전하도록 복사-쓰기 목록에 둡니다. */
-  private record Subscription(Class<? extends AppEvent> type, Consumer<AppEvent> handler) {}
+  /** 구독 한 건. 발행 도중 해제되면 active를 내려 같은 발행에서도 더 받지 않게 합니다. */
+  private static final class Subscription {
+    private final Class<? extends AppEvent> type;
+    private final Consumer<AppEvent> handler;
+    private volatile boolean active = true;
+
+    Subscription(Class<? extends AppEvent> type, Consumer<AppEvent> handler) {
+      this.type = type;
+      this.handler = handler;
+    }
+  }
 
   private final List<Subscription> subs = new CopyOnWriteArrayList<>();
 
@@ -26,7 +35,10 @@ public final class EventBus {
   public <E extends AppEvent> Runnable subscribe(Class<E> type, Consumer<E> handler) {
     Subscription s = new Subscription(type, e -> handler.accept(type.cast(e)));
     subs.add(s);
-    return () -> subs.remove(s);
+    return () -> {
+      s.active = false;
+      subs.remove(s);
+    };
   }
 
   /**
@@ -36,9 +48,9 @@ public final class EventBus {
    */
   public void publish(AppEvent event) {
     for (Subscription s : subs) {
-      if (s.type().isInstance(event)) {
+      if (s.active && s.type.isInstance(event)) {
         try {
-          s.handler().accept(event);
+          s.handler.accept(event);
         } catch (RuntimeException e) {
           LOG.log(Level.WARNING, "이벤트 처리기 오류: " + event, e);
         }

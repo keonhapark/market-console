@@ -17,6 +17,18 @@ public class ValidationException extends AppException {
   }
 
   /**
+   * 원인이 있는 검증 예외를 만듭니다.
+   *
+   * @param field 문제가 된 입력 항목 이름
+   * @param message 사용자에게 보여 줄 이유
+   * @param cause 원인
+   */
+  public ValidationException(String field, String message, Throwable cause) {
+    super(message, cause);
+    this.field = field;
+  }
+
+  /**
    * 문제가 된 입력 항목 이름을 돌려줍니다.
    *
    * @return 입력 항목 이름

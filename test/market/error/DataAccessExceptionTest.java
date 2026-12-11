@@ -26,6 +26,18 @@ class DataAccessExceptionTest {
   }
 
   @Test
+  void authAndUnknownDatabaseMessages() {
+    assertTrue(
+        DataAccessException.of(new SQLException("denied", "28000", 1045))
+            .getMessage()
+            .contains("비밀번호"));
+    assertTrue(
+        DataAccessException.of(new SQLException("no db", "42000", 1049))
+            .getMessage()
+            .contains("데이터베이스가 없습니다"));
+  }
+
+  @Test
   void notFoundMessage() {
     assertTrue(new NotFoundException("상품", 7).getMessage().equals("상품 #7을(를) 찾을 수 없습니다"));
   }

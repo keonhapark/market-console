@@ -2,6 +2,8 @@ package market.util;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,7 +21,19 @@ class CsvExporterTest {
   void escapesAndGuards() throws IOException {
     Path f = dir.resolve("out.csv");
     List<String> rows =
-        List.of("a,b", "say \"hi\"", "줄\n바꿈", "=SUM(A1)", "+1", "-2", "@x", "\tt", "보통");
+        List.of(
+            "a,b",
+            "say \"hi\"",
+            "줄\n바꿈",
+            "=SUM(A1)",
+            "+1",
+            "-2",
+            "-2+3",
+            "@x",
+            "\tt",
+            "\r=1",
+            "보통",
+            "-1500.50");
     CsvExporter.write(f, rows, List.of(new CsvColumn<String>("값", v -> v)));
     byte[] bytes = Files.readAllBytes(f);
     assertArrayEquals(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF}, Arrays.copyOf(bytes, 3));
@@ -31,11 +45,28 @@ class CsvExporterTest {
             + "\"줄\n바꿈\"\r\n"
             + "'=SUM(A1)\r\n"
             + "'+1\r\n"
-            + "'-2\r\n"
+            + "-2\r\n"
+            + "'-2+3\r\n"
             + "'@x\r\n"
             + "'\tt\r\n"
-            + "보통\r\n",
+            + "\"'\r=1\"\r\n"
+            + "보통\r\n"
+            + "-1500.50\r\n",
         body);
+  }
+
+  @Test
+  void failedWriteLeavesNoPartialFile() throws IOException {
+    Path f = dir.resolve("bad.csv");
+    assertThrows(
+        IOException.class,
+        () ->
+            CsvExporter.write(
+                f, List.of("ok", "\uD800x"), List.of(new CsvColumn<String>("값", v -> v))));
+    assertFalse(Files.exists(f));
+    try (var files = Files.list(dir)) {
+      assertEquals(0, files.count(), "임시 파일이 남으면 안 됩니다");
+    }
   }
 
   @Test

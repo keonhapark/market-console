@@ -63,6 +63,42 @@ class TxTest {
   }
 
   @Test
+  void rollsBackAndWrapsSqlExceptionOnWrite() throws SQLException {
+    assertThrows(
+        DataAccessException.class,
+        () ->
+            tx.write(c -> {
+              insertOne(c);
+              try (Statement s = c.createStatement()) {
+                return s.executeUpdate("SELEKT 1");
+              }
+            }));
+    assertEquals(0, countProducts());
+  }
+
+  @Test
+  void rollsBackOnRuntimeException() throws SQLException {
+    IllegalStateException boom = new IllegalStateException("테스트");
+    assertSame(
+        boom,
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                tx.write(c -> {
+                  insertOne(c);
+                  throw boom;
+                })));
+    assertEquals(0, countProducts());
+  }
+
+  @Test
+  void nestedTxIsRejected() throws SQLException {
+    assertThrows(IllegalStateException.class, () -> tx.write(c -> tx.read(c2 -> 1)));
+    assertEquals(1, (int) tx.read(c -> 1), "중첩 거부 뒤에도 같은 스레드에서 다시 쓸 수 있어야 합니다");
+    assertEquals(0, countProducts());
+  }
+
+  @Test
   void wrapsSqlException() {
     assertThrows(
         DataAccessException.class,

@@ -12,4 +12,9 @@ public record Order(
     LocalDateTime orderedAt,
     OrderStatus status,
     BigDecimal totalAmount,
-    List<OrderItem> items) {}
+    List<OrderItem> items) {
+  /** 상세 목록은 바꿀 수 없는 복사본으로 보관합니다. */
+  public Order {
+    items = items == null ? List.of() : List.copyOf(items);
+  }
+}

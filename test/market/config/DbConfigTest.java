@@ -1,11 +1,14 @@
 package market.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import market.error.ValidationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -30,6 +33,32 @@ class DbConfigTest {
   void missingFileGivesDefaults() {
     DbConfig cfg = DbConfig.load(dir.resolve("none.properties"));
     assertEquals("shop_db", cfg.database());
+  }
+
+  @Test
+  void toStringHidesPassword() {
+    DbConfig cfg = new DbConfig("localhost", 3306, "root", "s3cret-pw", "shop_db");
+    assertFalse(cfg.toString().contains("s3cret-pw"));
+  }
+
+  @Test
+  void rejectsBadPortAndNames() throws IOException {
+    Path f = dir.resolve("bad.properties");
+    Files.writeString(f, "port=abc\n");
+    assertEquals("port", assertThrows(ValidationException.class, () -> DbConfig.load(f)).field());
+    assertThrows(
+        ValidationException.class, () -> new DbConfig("localhost", 99999, "root", "", "shop_db"));
+    assertThrows(
+        ValidationException.class,
+        () -> new DbConfig("localhost", 3306, "root", "", "shop_db?allowLoadLocalInfile=true"));
+    assertThrows(ValidationException.class, () -> new DbConfig("a/b", 3306, "root", "", "shop_db"));
+  }
+
+  @Test
+  void nullPasswordSavesAsEmpty() {
+    Path f = dir.resolve("n.properties");
+    new DbConfig("localhost", 3306, "root", null, "shop_db").save(f);
+    assertEquals("", DbConfig.load(f).password());
   }
 
   @Test

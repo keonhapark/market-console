@@ -34,6 +34,17 @@ class EventBusTest {
   }
 
   @Test
+  void unsubscribedDuringPublishIsNotCalled() {
+    EventBus bus = new EventBus();
+    AtomicInteger n = new AtomicInteger();
+    Runnable[] offB = new Runnable[1];
+    bus.subscribe(OrdersChanged.class, e -> offB[0].run());
+    offB[0] = bus.subscribe(OrdersChanged.class, e -> n.incrementAndGet());
+    bus.publish(new OrdersChanged());
+    assertEquals(0, n.get());
+  }
+
+  @Test
   void handlerMayUnsubscribeWhilePublishing() {
     EventBus bus = new EventBus();
     AtomicInteger n = new AtomicInteger();

@@ -8,14 +8,35 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.regex.Pattern;
+import market.error.ValidationException;
 
 /** MySQL 접속 정보. db.properties 파일에서 읽고 씁니다. 비밀번호는 이 파일에만 둡니다. */
 public record DbConfig(String host, int port, String user, String password, String database) {
+  /** 값 검사: URL에 그대로 들어가는 host·database는 허용 문자만 받습니다. */
+  public DbConfig {
+    if (host == null || !HOST.matcher(host).matches()) {
+      throw new ValidationException("host", "호스트는 영문, 숫자, 점, 하이픈만 쓸 수 있습니다");
+    }
+    if (port < 1 || port > 65535) {
+      throw new ValidationException("port", "포트는 1~65535 사이의 숫자로 입력해 주세요");
+    }
+    if (database == null || !NAME.matcher(database).matches()) {
+      throw new ValidationException("database", "DB 이름은 영문, 숫자, 밑줄만 쓸 수 있습니다");
+    }
+    user = user == null ? "" : user;
+    password = password == null ? "" : password;
+  }
+
+  private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,64}");
+  private static final Pattern HOST = Pattern.compile("[A-Za-z0-9.\\-]{1,253}");
+
   private static final String PARAMS =
       "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul";
 
   /**
-   * 파일에서 접속 정보를 읽습니다. 파일이 없거나 항목이 비어 있으면 기본값(localhost, 3306, root, shop_db)을 씁니다.
+   * 파일에서 접속 정보를 읽습니다. 파일이 없거나 항목이 비어 있으면 기본값(localhost, 3306, root, shop_db)을 쓰고, 값이 잘못되면
+   * ValidationException을 던집니다.
    *
    * @param file db.properties 경로
    * @return 읽은 설정
@@ -49,7 +70,7 @@ public record DbConfig(String host, int port, String user, String password, Stri
     try {
       return Integer.parseInt(raw.trim());
     } catch (NumberFormatException e) {
-      return 3306;
+      throw new ValidationException("port", "포트는 1~65535 사이의 숫자로 입력해 주세요", e);
     }
   }
 
