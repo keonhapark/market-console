@@ -25,7 +25,6 @@ import market.db.ConnectionProvider;
 import market.domain.Product;
 import market.domain.ProductDraft;
 import market.ui.components.FormDialog;
-import market.ui.pages.common.MoneyText;
 import market.ui.theme.Theme;
 import market.ui.theme.ThemeMode;
 import org.junit.jupiter.api.BeforeAll;
@@ -72,13 +71,6 @@ class ProductsPageTest {
       Thread.sleep(10);
     }
     fail("시간 안에 조건이 맞지 않았습니다");
-  }
-
-  @Test
-  void moneyKeepsDecimals() {
-    assertEquals("₩24,500", MoneyText.won(new BigDecimal("24500.00")));
-    assertEquals("₩19.99", MoneyText.won(new BigDecimal("19.99")));
-    assertEquals("₩0", MoneyText.won(new BigDecimal("0.00")));
   }
 
   @Test
@@ -182,5 +174,20 @@ class ProductsPageTest {
     String text = Files.readString(file, StandardCharsets.UTF_8);
     assertTrue(text.contains("ID,이름,카테고리,가격,재고,안전재고"), text);
     assertTrue(text.contains("\"'=위험,이름\",,19.99,2,10"), text);
+  }
+
+  @Test
+  void categoryArgumentFiltersProducts() throws Exception {
+    int kitchen = ctx.categories().create("주방").id();
+    ctx.products().create(new ProductDraft("텀블러", null, BigDecimal.TEN, 1, kitchen, 10, 3));
+    add("볼펜", "1000", 1);
+    ProductsPage page = onEdt(() -> new ProductsPage(ctx));
+    SwingUtilities.invokeAndWait(() -> {
+      page.onArgument(kitchen);
+      page.onShow();
+    });
+    await(() -> page.table().rows().size() == 1);
+    assertEquals("텀블러", onEdt(() -> page.table().rows().get(0).name()));
+    SwingUtilities.invokeAndWait(page::onHide);
   }
 }

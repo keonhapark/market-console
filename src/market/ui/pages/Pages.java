@@ -1,7 +1,6 @@
 package market.ui.pages;
 
 import market.app.AppContext;
-import market.ui.components.Toast;
 import market.ui.pages.categories.CategoriesPage;
 import market.ui.pages.dashboard.DashboardPage;
 import market.ui.pages.products.ProductsPage;
@@ -21,15 +20,8 @@ public final class Pages {
    */
   public static void registerAll(PageRegistry r, AppContext ctx) {
     r.register(new DashboardPage(ctx));
-    ProductsPage products = new ProductsPage(ctx);
-    r.register(products);
-    r.register(
-        new CategoriesPage(
-            ctx,
-            c -> {
-              products.filterByCategory(c.id());
-              Toast.info(null, "상품 화면에 '" + c.name() + "' 필터를 적용했습니다");
-            }));
+    r.register(new ProductsPage(ctx));
+    r.register(new CategoriesPage(ctx));
     r.register(new StatsPage(ctx));
   }
 }

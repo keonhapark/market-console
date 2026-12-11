@@ -26,12 +26,12 @@ import market.ui.pages.common.LoadPanel;
 import market.ui.pages.common.Reloader;
 import market.ui.shell.AppShell;
 import market.ui.shell.NavGroup;
+import market.ui.shell.Navigator;
 import market.ui.shell.Page;
 
 /** 카테고리 화면(A07)입니다. 목록(상품 수 포함), 추가, 이름 변경, 삭제를 하고, 행을 열면 해당 상품을 봅니다. */
 public final class CategoriesPage implements Page {
   private final AppContext ctx;
-  private final Consumer<Category> openProducts;
   private final JPanel view = new JPanel(new BorderLayout(0, 12));
   private final DataTable<Category> table;
   private final LoadPanel body;
@@ -42,11 +42,9 @@ public final class CategoriesPage implements Page {
    * 화면을 만듭니다.
    *
    * @param ctx 서비스 조립
-   * @param openProducts 카테고리를 골랐을 때 그 상품을 보여 주는 동작
    */
-  public CategoriesPage(AppContext ctx, Consumer<Category> openProducts) {
+  public CategoriesPage(AppContext ctx) {
     this.ctx = ctx;
-    this.openProducts = openProducts;
     this.table =
         new DataTable<>(
             List.of(
@@ -55,7 +53,7 @@ public final class CategoriesPage implements Page {
                 Column.<Category>text("만든 시각", Category::createdAt, 30)));
     table.setRowKey(Category::id);
     table.setEmptyState(new EmptyState("tags", "카테고리가 없습니다", "카테고리를 추가해 상품을 분류해 주세요"));
-    table.onRowActivated(openProducts);
+    table.onRowActivated(CategoriesPage::openProducts);
     this.body = new LoadPanel(table, this::reload);
     this.reloader =
         new Reloader<>(() -> () -> ctx.categories().list(), this::show, body::showError);
@@ -63,6 +61,11 @@ public final class CategoriesPage implements Page {
     view.putClientProperty(AppShell.FILL_VIEWPORT, true);
     view.add(actions(), BorderLayout.NORTH);
     view.add(body.view(), BorderLayout.CENTER);
+  }
+
+  /** 상품 화면으로 옮기면서 이 카테고리로 거릅니다. */
+  private static void openProducts(Category c) {
+    Navigator.navigate("products", c.id());
   }
 
   private JPanel actions() {
@@ -73,7 +76,7 @@ public final class CategoriesPage implements Page {
     Button remove = new Button("삭제", "trash-2", ButtonKind.DANGER);
     remove.addActionListener(e -> withSelected(this::delete));
     Button products = new Button("상품 보기", "package", ButtonKind.GHOST);
-    products.addActionListener(e -> withSelected(openProducts));
+    products.addActionListener(e -> withSelected(CategoriesPage::openProducts));
     JPanel row = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
     row.setOpaque(false);
     row.add(add);

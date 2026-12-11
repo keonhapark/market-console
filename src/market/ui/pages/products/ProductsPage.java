@@ -290,12 +290,15 @@ public final class ProductsPage implements Page {
     }
   }
 
-  /**
-   * 이 카테고리의 상품만 보도록 필터를 겁니다(카테고리 화면에서 부릅니다).
-   *
-   * @param id 카테고리 ID, null이면 전체
-   */
-  public void filterByCategory(Integer id) {
+  /** 카테고리 화면이 넘긴 카테고리 ID(Integer)를 받아 그 상품만 보도록 필터를 겁니다. 다른 타입은 무시합니다. */
+  @Override
+  public void onArgument(Object arg) {
+    if (arg instanceof Integer id) {
+      filterByCategory(id);
+    }
+  }
+
+  private void filterByCategory(Integer id) {
     categoryId = id;
     search.setText("");
     minPrice.setText("");
@@ -303,7 +306,10 @@ public final class ProductsPage implements Page {
     maxStock.setText("");
     belowSafety.setSelected(false);
     fillCategories(categories);
-    reload();
+    // 아직 보이지 않으면 곧 불릴 onShow가 불러옵니다.
+    if (!subscriptions.isEmpty()) {
+      reload();
+    }
   }
 
   private void withOneSelected(java.util.function.Consumer<Product> action) {

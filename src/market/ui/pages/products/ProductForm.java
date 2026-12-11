@@ -10,6 +10,7 @@ import market.domain.Product;
 import market.domain.ProductDraft;
 import market.error.ConflictException;
 import market.service.ProductService;
+import market.ui.Formats;
 import market.ui.components.FormDialog;
 import market.ui.components.FormField;
 import market.ui.pages.common.FormInputs;
@@ -63,7 +64,7 @@ final class ProductForm {
 
   /** 가격·재고 수정 폼(기존 콘솔 2번)입니다. current의 재고를 읽었던 값으로 넘깁니다. */
   static FormDialog<Boolean> priceAndStock(ProductService service, Product current) {
-    JTextField price = new JTextField(current.price().stripTrailingZeros().toPlainString(), 12);
+    JTextField price = new JTextField(Formats.amount(current.price()), 12);
     JTextField stock = new JTextField(Integer.toString(current.stock()), 8);
     FormDialog<Boolean> d =
         new FormDialog<>(

@@ -10,6 +10,7 @@ import java.awt.GridLayout;
 import java.awt.RenderingHints;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.Icon;
 import javax.swing.JComponent;
@@ -22,6 +23,7 @@ import market.event.CategoriesChanged;
 import market.event.OrdersChanged;
 import market.event.ProductsChanged;
 import market.event.StockInsChanged;
+import market.ui.Formats;
 import market.ui.components.Card;
 import market.ui.components.Column;
 import market.ui.components.DataTable;
@@ -31,7 +33,6 @@ import market.ui.components.Tone;
 import market.ui.components.Ui;
 import market.ui.components.charts.DonutChart;
 import market.ui.pages.common.LoadPanel;
-import market.ui.pages.common.MoneyText;
 import market.ui.pages.common.Reloader;
 import market.ui.shell.NavGroup;
 import market.ui.shell.Page;
@@ -124,10 +125,10 @@ public final class StatsPage implements Page {
 
   private void show(Data data) {
     ProductStats s = data.totals();
-    count.setValue(MoneyText.count(s.productCount()) + "개", null, Tone.NEUTRAL);
-    average.setValue(MoneyText.won(s.averagePrice()), null, Tone.NEUTRAL);
-    stock.setValue(MoneyText.count(s.totalStock()) + "개", null, Tone.NEUTRAL);
-    value.setValue(MoneyText.won(s.inventoryValue()), null, Tone.NEUTRAL);
+    count.setValue(count(s.productCount()), null, Tone.NEUTRAL);
+    average.setValue(Formats.won(s.averagePrice()), null, Tone.NEUTRAL);
+    stock.setValue(count(s.totalStock()), null, Tone.NEUTRAL);
+    value.setValue(Formats.won(s.inventoryValue()), null, Tone.NEUTRAL);
     List<CategoryStats> list = data.categories();
     donut.setSlices(
         list.stream().map(CategoryStats::categoryName).toList(),
@@ -143,6 +144,10 @@ public final class StatsPage implements Page {
     legend.revalidate();
     table.setRows(list);
     body.showContent();
+  }
+
+  private static String count(long v) {
+    return String.format(Locale.KOREA, "%,d개", v);
   }
 
   private static Icon dot(Color color) {
