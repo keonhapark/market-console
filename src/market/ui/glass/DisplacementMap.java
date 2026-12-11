@@ -74,10 +74,15 @@ final class DisplacementMap {
     double hw = w / 2.0;
     double hh = h / 2.0;
     double bezel = Math.max(1, Math.min(Math.max(r, 8) * BEZEL_FACTOR, Math.min(w, h) / 2.0));
+    double safe = Math.max(r, bezel);
     for (int y = 0; y < ph; y++) {
+      double py = (y + 0.5) / scale - hh;
+      boolean skipY = Math.abs(py) <= hh - safe;
       for (int x = 0; x < pw; x++) {
         double px = (x + 0.5) / scale - hw;
-        double py = (y + 0.5) / scale - hh;
+        if (skipY && Math.abs(px) <= hw - safe) {
+          continue;
+        }
         double d = -sdf(px, py, hw, hh, r);
         if (d >= 0 && d < bezel) {
           m.fill(y * pw + x, px, py, hw, hh, r, 1 - d / bezel, strength * scale);

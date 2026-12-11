@@ -228,20 +228,32 @@ public final class Sidebar extends JComponent {
       anim.retarget(target);
       return;
     }
-    anim =
-        Animator.animate(
-            width,
-            target,
-            SpringSpec.SNAPPY,
-            v -> {
-              width = v;
-              revalidate();
-              for (Runnable r : widthListeners) {
-                r.run();
-              }
-              repaint();
-            },
-            () -> anim = null);
+    ShellFreeze.setSidebar(true);
+    boolean started = false;
+    try {
+      anim =
+          Animator.animate(
+              width,
+              target,
+              SpringSpec.SNAPPY,
+              v -> {
+                width = v;
+                revalidate();
+                for (Runnable r : widthListeners) {
+                  r.run();
+                }
+                repaint();
+              },
+              () -> {
+                anim = null;
+                ShellFreeze.setSidebar(false);
+              });
+      started = true;
+    } finally {
+      if (!started) {
+        ShellFreeze.setSidebar(false);
+      }
+    }
   }
 
   @Override

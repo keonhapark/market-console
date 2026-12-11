@@ -1,6 +1,7 @@
 package market.ui.shell;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -8,9 +9,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.SwingUtilities;
+import market.ui.glass.GlassRenderer;
+import market.ui.motion.Animator;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class RouterTest {
+
+  private boolean prevReduced;
+
+  @BeforeEach
+  void saveMotionSetting() {
+    prevReduced = Animator.isReducedMotion();
+    Animator.reducedMotion(true);
+    ShellFreeze.reset();
+  }
+
+  @AfterEach
+  void restoreMotionSetting() {
+    Animator.reducedMotion(prevReduced);
+    ShellFreeze.reset();
+  }
 
   @Test
   void navigateShowsPageAndCallsOnShow() throws Exception {
@@ -173,5 +193,50 @@ class RouterTest {
         r.ordered().stream().map(Page::id).toList());
     assertEquals("orders", r.find("orders").orElseThrow().id());
     assertTrue(r.find("없음").isEmpty());
+  }
+
+  @Test
+  void freezesGlassDuringTransitionAndUnfreezesWhenSettled() throws Exception {
+    Animator.reducedMotion(false);
+    PageRegistry r = new PageRegistry();
+    r.register(new FakePage("a", NavGroup.OPERATIONS));
+    r.register(new FakePage("b", NavGroup.INSIGHTS));
+    Router router = new Router(r);
+    SwingUtilities.invokeAndWait(() -> {
+      router.navigate("a");
+      assertTrue(GlassRenderer.isFrozen(), "전환 시작 직후 유리가 고정됩니다");
+    });
+    waitUntilUnfrozen();
+    assertFalse(GlassRenderer.isFrozen(), "전환이 끝나면 유리가 풀립니다");
+
+    SwingUtilities.invokeAndWait(() -> {
+      router.navigate("b");
+      assertTrue(GlassRenderer.isFrozen());
+    });
+    waitUntilUnfrozen();
+    assertFalse(GlassRenderer.isFrozen());
+  }
+
+  @Test
+  void shellFreezeUnfreezesOnlyWhenBothRouterAndSidebarFinish() {
+    ShellFreeze.setRouter(true);
+    ShellFreeze.setSidebar(true);
+    assertTrue(GlassRenderer.isFrozen());
+    ShellFreeze.setRouter(false);
+    assertTrue(GlassRenderer.isFrozen(), "사이드바 애니메이션이 남아 있으면 고정을 유지합니다");
+    ShellFreeze.setSidebar(false);
+    assertFalse(GlassRenderer.isFrozen());
+  }
+
+  private static void waitUntilUnfrozen() throws Exception {
+    long deadline = System.currentTimeMillis() + 3000;
+    while (System.currentTimeMillis() < deadline) {
+      boolean[] frozen = new boolean[1];
+      SwingUtilities.invokeAndWait(() -> frozen[0] = GlassRenderer.isFrozen());
+      if (!frozen[0]) {
+        return;
+      }
+      Thread.sleep(20);
+    }
   }
 }

@@ -80,6 +80,8 @@ public final class Router {
     current = next;
     currentFailed = false;
     // 화면 코드(view, onShow)가 예외를 던져도 전환은 끝까지 진행합니다(오류는 전역 처리기로 알립니다).
+    boolean animating = false;
+    ShellFreeze.setRouter(true);
     try {
       JComponent view;
       try {
@@ -94,13 +96,29 @@ public final class Router {
         currentFailed = true;
       }
     } finally {
-      for (Consumer<Page> l : listeners) {
-        l.accept(next);
+      try {
+        for (Consumer<Page> l : listeners) {
+          l.accept(next);
+        }
+        if (anim != null) {
+          anim.cancel();
+        }
+        anim =
+            Animator.animate(0, 1, SpringSpec.SNAPPY, stage::setProgress, this::finishTransition);
+        animating = true;
+      } finally {
+        if (!animating) {
+          ShellFreeze.setRouter(false);
+        }
       }
-      if (anim != null) {
-        anim.cancel();
-      }
-      anim = Animator.animate(0, 1, SpringSpec.SNAPPY, stage::setProgress, () -> stage.finish());
+    }
+  }
+
+  private void finishTransition() {
+    try {
+      stage.finish();
+    } finally {
+      ShellFreeze.setRouter(false);
     }
   }
 

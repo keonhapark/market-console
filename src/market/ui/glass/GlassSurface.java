@@ -54,6 +54,7 @@ public class GlassSurface extends JPanel {
   private transient Object shadowKey;
   private transient BufferedImage finishImage;
   private transient Object finishKey;
+  private transient Rectangle lastBounds;
   private transient Runnable themeOff;
 
   /**
@@ -103,7 +104,7 @@ public class GlassSurface extends JPanel {
   /** 배경이 바뀌었음을 알립니다. 다음 그리기에서 배경을 다시 캡처합니다. */
   public void setDirty() {
     renderer.invalidate();
-    repaint();
+    repaintWithShadow();
   }
 
   /** 스타일을 바꿉니다. */
@@ -161,6 +162,7 @@ public class GlassSurface extends JPanel {
     if (w <= 0 || h <= 0) {
       return;
     }
+    lastBounds = getBounds();
     Graphics2D g = (Graphics2D) g0.create();
     try {
       g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -168,6 +170,10 @@ public class GlassSurface extends JPanel {
           RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
       double scale = Math.max(1, g.getTransform().getScaleX());
       double r = Math.min(radius, Math.min(w, h) / 2.0);
+      if (GlassRenderer.isFrozen()) {
+        paintFrozen(g, p, w, h, r, scale);
+        return;
+      }
       if (shadow) {
         blit(g, shadowImage(w, h, r, scale), 0, 0, getWidth(), getHeight(), scale);
       }
@@ -189,6 +195,110 @@ public class GlassSurface extends JPanel {
       blit(g, glass, p, p, w, h, scale);
     } finally {
       g.dispose();
+    }
+  }
+
+  /** 전환·사이드바 애니메이션 중에는 재계산 대신 마지막 유리 이미지(또는 반투명 단색)를 그립니다. */
+  private void paintFrozen(Graphics2D g, int p, int w, int h, double r, double scale) {
+    if (shadow) {
+      paintFrozenShadow(g, p, w, h, r, scale);
+    }
+    BufferedImage cached = renderer.cachedImage();
+    int wPx = (int) Math.ceil(w * scale);
+    int hPx = (int) Math.ceil(h * scale);
+    if (cached != null && cached.getWidth() == wPx && cached.getHeight() == hPx) {
+      blit(g, cached, p, p, w, h, scale);
+      return;
+    }
+    if (cached != null && cached.getHeight() == hPx) {
+      drawThreeSliceX(g, cached, p, p, w, h, r, scale);
+      return;
+    }
+    if (cached != null) {
+      g.drawImage(cached, p, p, w, h, null);
+      return;
+    }
+    g.setColor(GlassRenderer.fallbackColor(effectiveStyle()));
+    g.fill(new RoundRectangle2D.Double(p, p, w, h, r * 2, r * 2));
+    paintFinish(g, p, w, h, r);
+  }
+
+  private void paintFrozenShadow(Graphics2D g, int p, int w, int h, double r, double scale) {
+    int fullW = getWidth();
+    int fullH = getHeight();
+    int fullWPx = (int) Math.ceil(fullW * scale);
+    int fullHPx = (int) Math.ceil(fullH * scale);
+    if (shadowImage != null
+        && shadowImage.getWidth() == fullWPx
+        && shadowImage.getHeight() == fullHPx) {
+      blit(g, shadowImage, 0, 0, fullW, fullH, scale);
+      return;
+    }
+    if (shadowImage != null && shadowImage.getHeight() == fullHPx) {
+      drawThreeSliceX(g, shadowImage, 0, 0, fullW, fullH, p + r, scale);
+      return;
+    }
+    if (shadowImage != null) {
+      g.drawImage(shadowImage, 0, 0, fullW, fullH, null);
+      return;
+    }
+    g.setColor(new Color(0, 0, 0, Theme.isDark() ? 48 : 22));
+    g.fill(new RoundRectangle2D.Double(p, p + 3, w, h, r * 2, r * 2));
+  }
+
+  /** 자기 영역과 그림자 여백(이동 전 위치 포함)까지 부모에 다시 그리기를 요청합니다. */
+  private void repaintWithShadow() {
+    repaint();
+    Component parent = getParent();
+    if (parent == null) {
+      return;
+    }
+    int extra = SHADOW_PAD;
+    Rectangle dirty =
+        new Rectangle(
+            getX() - extra, getY() - extra, getWidth() + 2 * extra, getHeight() + 2 * extra);
+    if (lastBounds != null) {
+      dirty =
+          dirty.union(
+              new Rectangle(
+                  lastBounds.x - extra,
+                  lastBounds.y - extra,
+                  lastBounds.width + 2 * extra,
+                  lastBounds.height + 2 * extra));
+    }
+    parent.repaint(dirty.x, dirty.y, dirty.width, dirty.height);
+  }
+
+  /** 가로로만 크기가 바뀔 때 양쪽 모서리는 1:1로 두고 가운데만 늘려 모서리가 찌그러지지 않게 그립니다. */
+  private static void drawThreeSliceX(
+      Graphics2D g,
+      BufferedImage img,
+      int x,
+      int y,
+      int w,
+      int h,
+      double capLogical,
+      double scale) {
+    AffineTransform at = g.getTransform();
+    int simple = AffineTransform.TYPE_TRANSLATION | AffineTransform.TYPE_UNIFORM_SCALE;
+    int iw = img.getWidth();
+    int ih = img.getHeight();
+    int dstW = (int) Math.ceil(w * scale);
+    int cap = (int) Math.ceil(capLogical * scale);
+    if ((at.getType() & ~simple) != 0 || cap <= 0 || 2 * cap >= iw || 2 * cap >= dstW) {
+      g.drawImage(img, x, y, w, h, null);
+      return;
+    }
+    Graphics2D d = (Graphics2D) g.create();
+    try {
+      d.setTransform(AffineTransform.getTranslateInstance(at.getTranslateX(), at.getTranslateY()));
+      int dx = (int) Math.round(x * scale);
+      int dy = (int) Math.round(y * scale);
+      d.drawImage(img, dx, dy, dx + cap, dy + ih, 0, 0, cap, ih, null);
+      d.drawImage(img, dx + cap, dy, dx + dstW - cap, dy + ih, cap, 0, iw - cap, ih, null);
+      d.drawImage(img, dx + dstW - cap, dy, dx + dstW, dy + ih, iw - cap, 0, iw, ih, null);
+    } finally {
+      d.dispose();
     }
   }
 
