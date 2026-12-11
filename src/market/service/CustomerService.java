@@ -6,7 +6,7 @@ import market.domain.CustomerDraft;
 
 /** 고객 관리(A11). */
 public interface CustomerService {
-  /** 고객을 등록합니다. 이메일이 겹치면 ConflictException입니다. */
+  /** 고객을 등록합니다. 이메일이 겹치면(대소문자 무시) ValidationException(field "email")입니다. */
   Customer create(CustomerDraft d);
 
   /** 고객 정보를 바꿉니다. */
