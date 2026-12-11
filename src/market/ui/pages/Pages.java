@@ -8,6 +8,10 @@ import market.ui.pages.stats.StatsPage;
 import market.ui.pages.customers.CustomersPage;
 import market.ui.pages.segments.SegmentsPage;
 import market.ui.pages.forecast.ForecastPage;
+import market.ui.pages.orders.OrdersPage;
+import market.ui.pages.sales.SalesHistoryPage;
+import market.ui.pages.simulator.SimulatorPage;
+import market.ui.pages.stockins.StockInsPage;
 import market.ui.shell.PageRegistry;
 
 /** 모든 화면을 셸에 등록합니다. 기능 워커는 자기 화면을 여기에 한 줄씩 더합니다. */
@@ -29,5 +33,9 @@ public final class Pages {
     r.register(new CustomersPage(ctx));
     r.register(new SegmentsPage(ctx));
     r.register(new ForecastPage(ctx));
+    r.register(new OrdersPage(ctx));
+    r.register(new StockInsPage(ctx));
+    r.register(new SimulatorPage(ctx));
+    r.register(new SalesHistoryPage(ctx));
   }
 }
