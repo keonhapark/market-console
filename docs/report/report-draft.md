@@ -168,25 +168,28 @@ market/
 
 ## 7. 실행 결과
 
-### 7.1 Swing 앱 셸 및 라이트·다크 테마 (A15)
+### 7.1 대표 기능 시연 (C2 시뮬레이터, C1 재고 예측, A12 주문·A10 판매 이력)
 
-FlatLaf 3.8과 `Graphics2D` 리퀴드 글래스 상단바·토스트, 접히는 사이드바, 동적 강조색(`#3D6FC4` / 다크 `#6E9DF5`)을 적용한 메인 앱 셸입니다.
+- **C2 실시간 주문 시뮬레이터:** 백그라운드 스레드가 설정 속도로 가상 주문을 생성하고 행 잠금으로 재고를 차감하며, 재고 부족 시 거절 사유를 실시간 피드에 표시합니다.
+- **C1 재고 소진 예측과 발주 제안:** 최근 14일 판매량 기반으로 품절 잔여일 런웨이와 위험도(`긴급`·`주의`·`여유`)를 표시하고 추천 발주량을 입고 예정으로 일괄 등록합니다.
 
-![앱 셸 라이트 테마](../../screenshots/A15_앱셸_light.png)
+![C2 실시간 주문 시뮬레이터](../../screenshots/C2_시뮬레이터_light.png)
 
-![앱 셸 다크 테마](../../screenshots/A15_앱셸_dark.png)
+![C1 재고 소진 예측과 발주 제안](../../screenshots/C1_재고예측_light.png)
 
-### 7.2 공용 컴포넌트 및 차트·표·일괄 작업 바 (A15)
+- **A12 주문 관리 및 A10 판매 이력:** 다중 품목 주문 생성, 주문 당시 단가 고정, 상태 전환, 취소 재고 복구, 기간·상품별 판매 이력과 일별 합계를 조회합니다.
 
-외부 차트 라이브러리 없이 `Graphics2D`로 직접 그린 선·도넛·막대·런웨이 차트, 선택 유지와 리퀴드 글래스 일괄 작업 바를 지원하는 데이터 표, 인라인 입력 검증입니다.
+![A12 주문 관리](../../screenshots/A12_주문관리_light.png)
 
-![공용 컴포넌트 라이트 테마](../../screenshots/A15_공용컴포넌트_light.png)
+![A10 판매 이력 관리](../../screenshots/A10_판매이력_light.png)
 
-### 7.3 대표 기능 시연 (C2 시뮬레이터, C1 재고 예측, A12 주문·판매 이력)
+### 7.2 대시보드 라이트·다크 테마 (A15)
 
-- **C2 실시간 주문 시뮬레이터:** 백그라운드 동시 주문 생성, 행 잠금 기반 재고 차감, 재고 부족 시 거절 피드 표시 및 2초 이내 안전 정지를 `SimulatorServiceTest`(13개)와 `OrderServiceTest`(23개)로 검증했습니다. (개별 화면 캡처: 화면 PR 병합 후 추가)
-- **C1 재고 소진 예측과 발주 제안:** 시드 DB 기준 `CRITICAL` 5개·`WARNING` 2개 상품을 실시간 산출하고 추천 수량을 입고 예정으로 일괄 등록하는 흐름을 `ForecastServiceTest`(16개), `ForecastBoundaryTest`(7개), `ForecastSeedTest`(1개)로 검증했습니다. (개별 화면 캡처: 화면 PR 병합 후 추가)
-- **A12 주문 관리 및 A10 판매 이력:** 다중 품목 주문 생성, 주문 당시 단가 고정, 상태 전환, 취소 재고 복구, 기간·상품별 판매 이력 조회를 `OrderServiceTest`(23개)와 `SalesServiceTest`(7개)로 검증했습니다. (개별 화면 캡처: 화면 PR 병합 후 추가)
+FlatLaf 3.8과 `Graphics2D` 리퀴드 글래스 상단바, 접히는 사이드바, 데이터 반응형 카드 배치, 동적 강조색(`#3D6FC4` / 다크 `#6E9DF5`)을 적용한 메인 대시보드입니다. 전체 기능별 캡처(30장)는 제출물의 `screenshots/`에 포함했습니다.
+
+![A15 대시보드 라이트 테마](../../screenshots/A15_대시보드_light.png)
+
+![A15 대시보드 다크 테마](../../screenshots/A15_대시보드_dark.png)
 
 ---
 
@@ -199,17 +202,17 @@ FlatLaf 3.8과 `Graphics2D` 리퀴드 글래스 상단바·토스트, 접히는 
 
 ### 8.2 자동화 테스트 결과표 (`./check.sh test`)
 
-2026-12-11 기준 전체 **54개 테스트 클래스, 428개 테스트 중 427개 통과, 0개 실패, 1개 건너뜀**(macOS 합성 글꼴 1건, Windows CI에서 검증)입니다. 상세 클래스별 목록과 요구사항 추적표는 `docs/traceability.md`에 기록했습니다.
+2026-12-11 기준 전체 **67개 테스트 클래스, 499개 테스트 중 498개 통과, 0개 실패, 1개 건너뜀**(macOS 합성 글꼴 1건, Windows CI에서 검증)입니다. 상세 클래스별 목록과 요구사항 추적표는 `docs/traceability.md`에 기록했습니다.
 
 | 영역 | 테스트 클래스 수 | 테스트 수 | 통과 | 실패 | 대표 검증 내용 |
 |---|---:|---:|---:|---:|---|
-| 코어·DB·시드·부트스트랩·도구 | 10 | 80 | 80 | 0 | `Inputs`(38), `SchemaInitializer`(12), `SeedLoader`(13), `Tx`(6), `DbConfig`(6), `ErdGenerator`(3), `MainFlowTest`(2) |
+| 코어·DB·시드·부트스트랩·도구 | 11 | 82 | 82 | 0 | `Inputs`(38), `SchemaInitializer`(12), `SeedLoader`(13), `Tx`(6), `DbConfig`(6), `ErdGenerator`(3), `MainFlowTest`(2), `AppContextReseed`(2) |
 | 아키텍처·장부 불변식 | 2 | 17 | 17 | 0 | `LayerRulesTest`(6), `LedgerCheckerTest`(11: 재고≥0·주문총액·역산 장부 일치) |
-| 콘솔·인증·설정 | 5 | 47 | 47 | 0 | `ConsoleApp`(11), `AuthService`(23), `PasswordHasher`(8), `Preferences`(4), `AppContextAuth`(1) |
-| 상품·분류·통계·고객·등급 | 6 | 93 | 93 | 0 | `ProductService`(35), `CustomerService`(24), `SegmentRules`(14), `CategoryService`(9), `SegmentService`(6), `StatsService`(5) |
+| 콘솔·인증·설정 | 5 | 58 | 58 | 0 | `AuthService`(33), `ConsoleApp`(11), `PasswordHasher`(8), `Preferences`(4), `JdbcAdminDao`(4) 등 |
+| 상품·분류·통계·고객·등급 | 7 | 94 | 94 | 0 | `ProductService`(35), `CustomerService`(24), `SegmentRules`(14), `CategoryService`(9), `SegmentService`(6), `StatsService`(5), `SegmentSeedIntegration`(1) |
 | 주문·입고·판매·예측·시뮬레이터 | 8 | 96 | 96 | 0 | `OrderService`(23), `ForecastService`(16), `AnalyticsService`(15), `StockInService`(14), `SimulatorService`(13), `SalesService`(7), `ForecastBoundary`(7), `ForecastSeed`(1) |
-| UI (테마·모션·글래스·컴포넌트·셸·팔레트) | 23 | 95 | 94 | 0 | `PaletteSearch`(14), `ThemeTest`(7, macOS 1 건너뜀), `GlassRenderer`(6), `Charts`(6), `DataTable`(6), `Animator`(5), `CardPriority`(5), `Router`(4) 등 |
-| **합계** | **54** | **428** | **427** | **0** | **실패 0건 (건너뜀 1건: macOS 글꼴)** |
+| UI (테마·모션·글래스·컴포넌트·셸·화면·팔레트) | 34 | 152 | 151 | 0 | `PaletteSearch`(15), `ProductsPage`(8), `DashboardMetrics`(7), `SegmentsPage`(7), `ThemeTest`(7, macOS 1 건너뜀), `CustomersPage`/`ForecastRows`/`LoginPanel`/`SettingsPage`(각 6), `CommandPalette`(5) 등 |
+| **합계** | **67** | **499** | **498** | **0** | **실패 0건 (건너뜀 1건: macOS 글꼴)** |
 
 ### 8.3 측정된 리퀴드 글래스 성능 (`GlassPerf`, D3)
 
