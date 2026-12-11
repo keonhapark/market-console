@@ -540,7 +540,7 @@ zip 10MB 예산은 다음과 같습니다(압축 후 추정).
 - Modify: `check.sh`, `check.bat`의 `lint` 부분
 
 **Interfaces:**
-- Produces: `./check.sh lint`의 완성본, CI 잡 이름 `build-ubuntu`, `build-windows`, `build-macos`(main 보호 규칙의 필수 검사)
+- Produces: `./check.sh lint`의 완성본, CI 잡 이름 `build-windows`(main 보호 규칙의 필수 검사). 처음에는 우분투·윈도우·macOS 세 잡이었으나, 제출물이 윈도우에서 실행되고 개발은 맥에서 로컬로 검증하므로 2026-12-11에 윈도우 잡만 남겼습니다
 
 - [ ] **Step 1: 실패하는 아키텍처 테스트를 작성합니다**
 

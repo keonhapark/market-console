@@ -1,0 +1,63 @@
+%% ErdGenerator가 information_schema에서 만든 파일입니다. 직접 고치지 않습니다.
+erDiagram
+  categories ||--o{ products : "category_id (NULL 허용)"
+  customers ||--o{ orders : "customer_id"
+  orders ||--o{ order_items : "order_id"
+  products ||--o{ order_items : "product_id"
+  products ||--o{ stock_ins : "product_id"
+  admins {
+    int id PK
+    varchar username UK "VARCHAR(50)"
+    varbinary password_hash "VARBINARY(64)"
+    varbinary salt "VARBINARY(32)"
+    datetime created_at
+  }
+  categories {
+    int id PK
+    varchar name UK "VARCHAR(50)"
+    datetime created_at
+  }
+  customers {
+    int id PK
+    varchar name "VARCHAR(50)"
+    varchar email UK "VARCHAR(100)"
+    varchar phone "VARCHAR(20)"
+    varchar address "VARCHAR(200)"
+    datetime created_at
+  }
+  order_items {
+    int id PK
+    int order_id FK
+    int product_id FK
+    int quantity
+    decimal unit_price "DECIMAL(10,2)"
+  }
+  orders {
+    int id PK
+    int customer_id FK
+    datetime ordered_at
+    enum status "ENUM('PAID','SHIPPED','DELIVERED','CANCELLED')"
+    decimal total_amount "DECIMAL(12,2)"
+  }
+  products {
+    int id PK "기존 열"
+    varchar name "VARCHAR(100), 기존 열"
+    text description "기존 열"
+    decimal price "DECIMAL(10,2), 기존 열"
+    int stock "기존 열"
+    int category_id FK "추가 열"
+    int safety_stock "추가 열"
+    int lead_time_days "추가 열"
+    datetime created_at "추가 열"
+    datetime updated_at "추가 열"
+  }
+  stock_ins {
+    int id PK
+    int product_id FK
+    int quantity
+    enum status "ENUM('PLANNED','RECEIVED')"
+    date expected_date
+    datetime received_at
+    varchar memo "VARCHAR(200)"
+    datetime created_at
+  }
