@@ -34,6 +34,11 @@ for f in docs/report/report.docx docs/report/report.pdf; do
   cp "$f" "$PKG_DIR/report/"
 done
 
+# 설계 문서와 구현 계획을 개발 과정 자료로 함께 넣습니다.
+mkdir -p "$PKG_DIR/docs"
+cp docs/superpowers/specs/2026-12-11-market-console-design.md "$PKG_DIR/docs/설계문서.md"
+cp docs/superpowers/plans/2026-12-11-market-console.md "$PKG_DIR/docs/구현계획.md"
+
 for f in run.sh run.bat check.sh check.bat db.properties.example README.txt; do
   if [ ! -f "$f" ]; then
     echo "필수 파일이 없습니다: $f" >&2
@@ -53,7 +58,18 @@ rm -f "$PKG_DIR/db.properties" "$PKG_DIR/test.properties"
 
 # 4) zip 생성 (-X로 macOS 확장 속성 제거)
 rm -f "$OUT_ZIP"
-(cd "$STAGE" && zip -q -r -X "${OLDPWD}/${OUT_ZIP}" "2021203033_박건하_기말과제")
+# 윈도우 탐색기에서 한글 이름이 깨지지 않도록 UTF-8 플래그를 넣는 파이썬 zipfile로 묶습니다.
+python3 -I - "$STAGE" "$PWD/${OUT_ZIP}" <<'PYZIP'
+import os, sys, unicodedata, zipfile
+stage, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for root, dirs, files in os.walk(stage):
+        dirs.sort()
+        for name in sorted(files):
+            full = os.path.join(root, name)
+            arc = unicodedata.normalize("NFC", os.path.relpath(full, stage))
+            z.write(full, arc)
+PYZIP
 
 # 5) 결과 검증: 금지 항목, 용량(10MB 이하)
 LIST="$(unzip -Z1 "$OUT_ZIP")"
