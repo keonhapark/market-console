@@ -46,7 +46,6 @@ import market.ui.components.Tone;
 import market.ui.components.Ui;
 import market.ui.pages.common.FormInputs;
 import market.ui.pages.common.LoadPanel;
-import market.ui.pages.common.MoneyText;
 import market.ui.pages.common.Reloader;
 import market.ui.shell.AppShell;
 import market.ui.shell.NavGroup;
@@ -113,12 +112,11 @@ public final class ProductsPage implements Page {
                 Column.<Product>text("이름", Product::name, 34).sortable(ProductSort.NAME),
                 Column.<Product>text(
                     "카테고리", p -> p.categoryName() == null ? "미분류" : p.categoryName(), 18),
-                // 공용 표의 금액 형식은 정수로 반올림하므로 직접 만든 문자열을 오른쪽 정렬로 보여 줍니다.
-                new Column<Product>(
-                    "가격", p -> MoneyText.won(p.price()), 16, Align.RIGHT, ProductSort.PRICE, null),
+                Column.<Product>number("가격", Product::price, 16).sortable(ProductSort.PRICE),
                 Column.<Product>number("재고", Product::stock, 11).sortable(ProductSort.STOCK),
                 new Column<Product>(
                     "상태", p -> null, 14, Align.CENTER, null, ProductsPage::stockBadge)));
+    t.setRowKey(Product::id); // 자동 새로 고침으로 값이 바뀌어도 같은 상품의 선택을 유지합니다.
     t.setEmptyState(new EmptyState("package", "상품이 없습니다", "필터를 바꾸거나 새 상품을 등록해 주세요"));
     t.onSortRequested((key, asc) -> {
       sort = (ProductSort) key;
@@ -269,14 +267,7 @@ public final class ProductsPage implements Page {
 
   private void show(Data data) {
     fillCategories(data.categories());
-    List<Integer> selected = table.selected().stream().map(Product::id).toList();
     table.setRows(data.products());
-    // 자동 새로 고침이 선택을 지우지 않도록 같은 ID를 다시 고릅니다.
-    for (int i = 0; i < data.products().size(); i++) {
-      if (selected.contains(data.products().get(i).id())) {
-        table.table().addRowSelectionInterval(i, i);
-      }
-    }
     body.showContent();
   }
 

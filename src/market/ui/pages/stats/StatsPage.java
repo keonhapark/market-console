@@ -22,7 +22,6 @@ import market.event.CategoriesChanged;
 import market.event.OrdersChanged;
 import market.event.ProductsChanged;
 import market.event.StockInsChanged;
-import market.ui.components.Align;
 import market.ui.components.Card;
 import market.ui.components.Column;
 import market.ui.components.DataTable;
@@ -75,8 +74,7 @@ public final class StatsPage implements Page {
                 Column.<CategoryStats>text("카테고리", CategoryStats::categoryName, 34),
                 Column.<CategoryStats>number("상품 수", CategoryStats::productCount, 16),
                 Column.<CategoryStats>number("총재고", CategoryStats::totalStock, 20),
-                new Column<CategoryStats>(
-                    "재고 금액", s -> MoneyText.won(s.inventoryValue()), 30, Align.RIGHT, null, null)));
+                Column.<CategoryStats>number("재고 금액", CategoryStats::inventoryValue, 30)));
     table.setEmptyState(new EmptyState("chart-column", "집계할 상품이 없습니다", "상품을 등록하면 통계가 보입니다"));
     this.body = new LoadPanel(content(), this::reload);
     this.reloader =

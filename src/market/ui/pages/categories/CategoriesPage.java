@@ -53,6 +53,7 @@ public final class CategoriesPage implements Page {
                 Column.<Category>text("이름", Category::name, 50),
                 Column.<Category>number("상품 수", Category::productCount, 20),
                 Column.<Category>text("만든 시각", Category::createdAt, 30)));
+    table.setRowKey(Category::id);
     table.setEmptyState(new EmptyState("tags", "카테고리가 없습니다", "카테고리를 추가해 상품을 분류해 주세요"));
     table.onRowActivated(openProducts);
     this.body = new LoadPanel(table, this::reload);
@@ -138,13 +139,7 @@ public final class CategoriesPage implements Page {
   }
 
   private void show(List<Category> list) {
-    List<Integer> selected = table.selected().stream().map(Category::id).toList();
     table.setRows(list);
-    for (int i = 0; i < list.size(); i++) {
-      if (selected.contains(list.get(i).id())) {
-        table.table().addRowSelectionInterval(i, i);
-      }
-    }
     body.showContent();
   }
 
