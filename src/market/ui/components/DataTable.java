@@ -11,14 +11,19 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
@@ -26,6 +31,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JViewport;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
@@ -60,12 +66,22 @@ public class DataTable<T> extends JPanel {
 
   private static final long serialVersionUID = 1L;
   private static final int ROW_HEIGHT = 44;
+
+  /** 열의 최소 폭(px)입니다. 창이 좁아 이 합보다 작아지면 가로로 스크롤됩니다. */
+  private static final int MIN_COL_WIDTH = 72;
+
   private static final int BAR_GAP = 16;
   private static final DateTimeFormatter DATE_TIME =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   private final transient List<Column<T>> cols;
   private final transient List<T> rows = new ArrayList<>();
+  private transient Function<T, ?> rowKey = r -> r;
+  private boolean restoring;
+
+  /** 일괄 작업 바에 선택 변화를 알린 횟수입니다(테스트용). */
+  private int selectionNotices;
+
   private final Model model;
   private final JTable table;
   private final JScrollPane scroll;
@@ -97,7 +113,16 @@ public class DataTable<T> extends JPanel {
     }
     this.cols = List.copyOf(cols);
     this.model = new Model();
-    this.table = new JTable(model);
+    this.table =
+        new JTable(model) {
+          private static final long serialVersionUID = 1L;
+
+          // 뷰포트가 열 최소 폭의 합보다 좁으면 뷰포트에 맞추지 않고 가로로 스크롤합니다.
+          @Override
+          public boolean getScrollableTracksViewportWidth() {
+            return getParent() instanceof JViewport vp && vp.getWidth() >= minTableWidth();
+          }
+        };
     this.scroll = new JScrollPane(table);
     setOpaque(false);
     setLayout(null);
@@ -143,9 +168,13 @@ public class DataTable<T> extends JPanel {
     table.getTableHeader().setReorderingAllowed(false);
     table.getTableHeader().setFont(Fonts.semibold(12));
     table.getTableHeader().setDefaultRenderer(new HeaderRenderer());
+    java.awt.FontMetrics hfm = table.getFontMetrics(Fonts.semibold(12));
     for (int i = 0; i < cols.size(); i++) {
       TableColumn tc = table.getColumnModel().getColumn(i);
-      tc.setPreferredWidth(Math.max(1, cols.get(i).widthPct()) * 10);
+      // 머리글(정렬 아이콘 포함)이 잘리지 않는 폭을 최소로 둡니다.
+      int min = Math.max(MIN_COL_WIDTH, hfm.stringWidth(cols.get(i).header()) + 44);
+      tc.setMinWidth(min);
+      tc.setPreferredWidth(Math.max(min, Math.max(1, cols.get(i).widthPct()) * 10));
       tc.setCellRenderer(new CellRenderer(cols.get(i)));
     }
     scroll.setBorder(BorderFactory.createEmptyBorder());
@@ -187,15 +216,77 @@ public class DataTable<T> extends JPanel {
                 activate(table.getSelectedRow());
               }
             });
-    table.getSelectionModel().addListSelectionListener(e -> selectionChanged());
+    table
+        .getSelectionModel()
+        .addListSelectionListener(e -> {
+          if (!e.getValueIsAdjusting() && !restoring) {
+            selectionChanged();
+          }
+        });
   }
 
-  /** 행을 바꿉니다. 비어 있고 빈 상태 안내가 있으면 그것을 보여 줍니다. 선택은 지웁니다. */
+  /**
+   * 행을 바꿉니다. 비어 있고 빈 상태 안내가 있으면 그것을 보여 줍니다. 새 목록에도 있는 행(키가 같은 행)은 선택을 유지하므로, 이벤트로 몇 초마다 새로 고쳐도 선택과
+   * 일괄 작업 바가 사라지지 않습니다. 키는 {@link #setRowKey}로 정하고, 정하지 않으면 행 객체의 {@code equals}를 씁니다.
+   */
   public void setRows(List<T> newRows) {
-    rows.clear();
-    rows.addAll(newRows);
-    model.fireTableDataChanged();
+    Set<Object> keep = new HashSet<>();
+    for (T r : selected()) {
+      keep.add(rowKey.apply(r));
+    }
+    Object leadKey = null;
+    int lead = table.getSelectionModel().getLeadSelectionIndex();
+    if (lead >= 0 && lead < rows.size()) {
+      leadKey = rowKey.apply(rows.get(table.convertRowIndexToModel(lead)));
+    }
+    ListSelectionModel sm = table.getSelectionModel();
+    // JTable이 데이터 변경 때 선택을 지우므로, 지웠다 다시 고르는 동안에는 일괄 작업 바에 알리지 않고 끝에 한 번만 알립니다.
+    restoring = true;
+    try {
+      rows.clear();
+      rows.addAll(newRows);
+      model.fireTableDataChanged();
+      int leadRow = -1;
+      for (int i = 0; i < rows.size(); i++) {
+        Object k = rowKey.apply(rows.get(i));
+        if (keep.contains(k)) {
+          int view = table.convertRowIndexToView(i);
+          sm.addSelectionInterval(view, view);
+          if (k.equals(leadKey)) {
+            leadRow = view;
+          }
+        }
+      }
+      if (leadRow >= 0) {
+        sm.addSelectionInterval(leadRow, leadRow);
+      }
+    } finally {
+      restoring = false;
+    }
+    selectionChanged();
     showCard(rows.isEmpty() && emptyHolder.getComponentCount() > 0 ? "empty" : "table");
+  }
+
+  /**
+   * 새로 고침 사이에 같은 행을 알아보는 키를 정합니다. 보통 id입니다: {@code table.setRowKey(Product::id)}.
+   *
+   * @param key 행에서 키를 꺼내는 함수(null을 돌려주지 않음)
+   */
+  public void setRowKey(Function<T, ?> key) {
+    this.rowKey = java.util.Objects.requireNonNull(key);
+  }
+
+  int selectionNotices() {
+    return selectionNotices;
+  }
+
+  /** 가로 스크롤 없이 모든 열을 최소 폭으로 보일 수 있는 너비입니다. */
+  int minTableWidth() {
+    int sum = 0;
+    for (int i = 0; i < table.getColumnModel().getColumnCount(); i++) {
+      sum += table.getColumnModel().getColumn(i).getMinWidth();
+    }
+    return sum;
   }
 
   /** 지금 보이는 행들입니다. */
@@ -282,6 +373,7 @@ public class DataTable<T> extends JPanel {
   }
 
   private void selectionChanged() {
+    selectionNotices++;
     int n = table.getSelectedRowCount();
     bulkBar.setCount(n);
     boolean show = n > 0 && !bulkActions.isEmpty();
@@ -342,8 +434,11 @@ public class DataTable<T> extends JPanel {
       return "—";
     }
     if (v instanceof BigDecimal b) {
-      long won = b.setScale(0, java.math.RoundingMode.HALF_UP).longValue();
-      return (won < 0 ? "-₩" : "₩") + String.format(Locale.KOREA, "%,d", Math.abs(won));
+      // DB 값을 반올림하지 않고 그대로 보여 줍니다(12000.50 → ₩12,000.5, MoneyField와 같은 표기).
+      BigDecimal abs = b.abs().stripTrailingZeros();
+      DecimalFormat f = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.KOREA));
+      f.setMaximumFractionDigits(Math.max(0, abs.scale()));
+      return (b.signum() < 0 ? "-₩" : "₩") + f.format(abs);
     }
     if (v instanceof Double || v instanceof Float) {
       return String.format(Locale.KOREA, "%,.1f", ((Number) v).doubleValue());
