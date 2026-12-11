@@ -12,6 +12,8 @@ import market.ui.pages.orders.OrdersPage;
 import market.ui.pages.sales.SalesHistoryPage;
 import market.ui.pages.simulator.SimulatorPage;
 import market.ui.pages.stockins.StockInsPage;
+import market.app.Preferences;
+import market.ui.pages.settings.SettingsPage;
 import market.ui.shell.PageRegistry;
 
 /** 모든 화면을 셸에 등록합니다. 기능 워커는 자기 화면을 여기에 한 줄씩 더합니다. */
@@ -37,5 +39,6 @@ public final class Pages {
     r.register(new StockInsPage(ctx));
     r.register(new SimulatorPage(ctx));
     r.register(new SalesHistoryPage(ctx));
+    r.register(new SettingsPage(new Preferences(), ctx.auth(), ctx::reseedDemoData));
   }
 }

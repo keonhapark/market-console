@@ -60,6 +60,18 @@ public final class JdbcAdminDao implements AdminDao {
   }
 
   @Override
+  public boolean updatePassword(Connection c, int id, byte[] hash, byte[] salt)
+      throws SQLException {
+    try (PreparedStatement ps =
+        c.prepareStatement("UPDATE admins SET password_hash = ?, salt = ? WHERE id = ?")) {
+      ps.setBytes(1, hash);
+      ps.setBytes(2, salt);
+      ps.setInt(3, id);
+      return ps.executeUpdate() == 1;
+    }
+  }
+
+  @Override
   public int count(Connection c) throws SQLException {
     try (PreparedStatement ps = c.prepareStatement("SELECT COUNT(*) FROM admins");
         ResultSet rs = ps.executeQuery()) {

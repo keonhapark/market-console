@@ -14,8 +14,8 @@ public final class Preferences {
     SYSTEM
   }
 
-  /** 기본 포인트 색(인디고 #4F46E5)입니다. */
-  public static final int DEFAULT_SEED_COLOR = 0x4F46E5;
+  /** 기본 포인트 색입니다. 테마의 기본 seed(부드러운 파랑 #3D6FC4)와 같습니다. */
+  public static final int DEFAULT_SEED_COLOR = 0x3D6FC4;
 
   private static final String NODE = "market-console";
   private static final String THEME_MODE = "themeMode";
