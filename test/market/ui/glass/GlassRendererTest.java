@@ -80,23 +80,47 @@ class GlassRendererTest {
     BufferedImage second = r.render(CHECKER, AREA, SHAPE, 1, GlassStyle.BAR);
     assertSame(first, second);
     assertEquals(1, r.renderCount(), "dirty가 아니면 다시 그리지 않습니다");
+    // 같은 버퍼를 다시 쓰므로 비교하려면 픽셀을 미리 복사해 둡니다.
+    int[] before = pixels(first.getSubimage(0, 0, 10, 10)).clone();
     r.invalidate();
     BufferedImage third = r.render(CHECKER, AREA, SHAPE, 1, GlassStyle.BAR);
     assertEquals(2, r.renderCount());
-    assertArrayEquals(
-        pixels(first.getSubimage(0, 0, 10, 10)), pixels(third.getSubimage(0, 0, 10, 10)));
+    assertArrayEquals(before, pixels(third.getSubimage(0, 0, 10, 10)), "같은 배경이면 같은 결과입니다");
     r.render(CHECKER, new Rectangle(41, 30, 200, 120), SHAPE, 1, GlassStyle.BAR);
     assertEquals(3, r.renderCount(), "영역이 바뀌면 다시 그립니다");
   }
 
   @Test
+  void cleanRenderKeepsOldBackdropUntilInvalidated() {
+    Color[] fill = {Color.RED};
+    Backdrop changing =
+        (g, area) -> {
+          g.setColor(fill[0]);
+          g.fill(area);
+        };
+    GlassRenderer r = new GlassRenderer();
+    int center = r.render(changing, AREA, SHAPE, 1, GlassStyle.BAR).getRGB(AREA.width / 2, 20);
+    fill[0] = Color.BLUE;
+    int cached = r.render(changing, AREA, SHAPE, 1, GlassStyle.BAR).getRGB(AREA.width / 2, 20);
+    assertEquals(center, cached, "dirty가 아니면 배경이 바뀌어도 캐시를 씁니다");
+    r.invalidate();
+    int fresh = r.render(changing, AREA, SHAPE, 1, GlassStyle.BAR).getRGB(AREA.width / 2, 20);
+    assertTrue(fresh != center, "invalidate 뒤에는 새 배경을 읽습니다");
+  }
+
+  @Test
   void reducedSkipsRefraction() {
-    GlassStyle sameBlurNoRefraction =
-        new GlassStyle(GlassStyle.REDUCED.blurRadius(), 0, 0, null, false);
-    BufferedImage reduced = new GlassRenderer().render(STRIPES, AREA, SHAPE, 1, GlassStyle.REDUCED);
-    BufferedImage blurOnly =
-        new GlassRenderer().render(STRIPES, AREA, SHAPE, 1, sameBlurNoRefraction);
+    // 굴절·색수차 값이 있어도 reduced이면 블러만 한 결과와 같아야 합니다.
+    GlassStyle reducedWithRefraction = new GlassStyle(8, 22, 0.10, null, true);
+    GlassStyle blurOnlyStyle = new GlassStyle(8, 0, 0, null, false);
+    GlassStyle refracting = new GlassStyle(8, 22, 0.10, null, false);
+    BufferedImage reduced =
+        new GlassRenderer().render(STRIPES, AREA, SHAPE, 1, reducedWithRefraction);
+    BufferedImage blurOnly = new GlassRenderer().render(STRIPES, AREA, SHAPE, 1, blurOnlyStyle);
+    BufferedImage bent = new GlassRenderer().render(STRIPES, AREA, SHAPE, 1, refracting);
     assertArrayEquals(pixels(blurOnly), pixels(reduced));
+    // 같은 값으로 reduced만 끄면 결과가 달라야 위 비교가 의미가 있습니다.
+    assertTrue(!java.util.Arrays.equals(pixels(blurOnly), pixels(bent)));
   }
 
   @Test
