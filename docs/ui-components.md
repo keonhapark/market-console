@@ -101,13 +101,14 @@ d.showDialog(this).ifPresent(p -> { Toast.success(this, "상품을 추가했습�
 | API | 설명 |
 |---|---|
 | `record Column<T>(header, value, widthPct, Align align, ProductSort sortKeyOrNull, Function<T, JComponent> rendererOrNull)` | 열 정의입니다. 줄임 생성: `Column.text(...)`, `Column.number(...)`, `.sortable(key)`, `.rendered(fn)` |
-| `DataTable<T>(List<Column<T>> cols)` | `setRows`, `rows()`, `selected()`, `setEmptyState(EmptyState)`, `setLoading(boolean)`, `table()` |
+| `DataTable<T>(List<Column<T>> cols)` | `setRows`, `rows()`, `selected()`, `setEmptyState(EmptyState)`, `setLoading(boolean)`, `table()`. 창이 좁아 열 최소 폭(머리글이 잘리지 않는 폭)의 합보다 작아지면 가로로 스크롤됩니다 |
+| `setRowKey(Function<T, ?> key)` | 새로 고칠 때 같은 행을 알아보는 키입니다(보통 `Product::id`). `setRows`는 새 목록에도 있는 행의 선택을 유지하므로, 이벤트로 새로 고쳐도 선택과 일괄 작업 바가 남습니다. 정하지 않으면 행 객체의 `equals`를 씁니다 |
 | `onSortRequested(BiConsumer<Object, Boolean>)` | 정렬 키가 있는 머리글을 누르면 (키, 오름차순 여부)로 불립니다. 같은 머리글을 다시 누르면 방향이 바뀝니다. 정렬은 서버가 하고 화면이 `setRows`를 다시 부릅니다 |
 | `onRowActivated(Consumer<T>)` | 행을 두 번 누르거나 Enter를 누르면 불립니다 |
 | 렌더러 칸의 툴팁 | 렌더러가 만든 컴포넌트(배지, `RunwayBar`)의 툴팁이 표 칸에서도 그대로 보입니다 |
 | `addBulkAction(String label, Consumer<List<T>>)` | 행을 고르면 아래쪽에 유리 일괄 작업 바가 올라오고 이 버튼이 들어갑니다 |
 
-렌더러가 없는 칸은 값 타입대로 표시합니다. `BigDecimal`은 `₩12,000`(음수는 `-₩1,500`), 정수는 `1,234`, 실수는 `1,234.5`, `LocalDateTime`은 `2026-12-11 14:05`, null은 `—`입니다. 숫자 열(`Align.RIGHT`)은 고정폭 숫자 글꼴을 씁니다.
+렌더러가 없는 칸은 값 타입대로 표시합니다. `BigDecimal`은 반올림하지 않고 DB 값 그대로 `₩12,000`, `₩12,000.5`(음수는 `-₩1,500`), 정수는 `1,234`, 실수는 `1,234.5`, `LocalDateTime`은 `2026-12-11 14:05`, null은 `—`입니다. 숫자 열(`Align.RIGHT`)은 고정폭 숫자 글꼴을 씁니다.
 
 ```java
 DataTable<Product> table = new DataTable<>(List.of(
@@ -126,7 +127,7 @@ table.setEmptyState(new EmptyState("package", "상품이 없습니다", "새 상
 | `Card()`, `Card(String title)` | 흰 바탕(다크는 표면색), 1px 테두리, 큰 반경의 본문 카드입니다. `BorderLayout`이고 제목은 NORTH에 들어갑니다. 유리를 쓰지 않습니다 |
 | `KpiCard(String label)` | `setValue(String formatted, String delta, Tone tone)`. 형식 문자열에서 숫자 부분을 찾아 이전 값에서 스프링으로 올라가거나 내려가며, 숫자는 고정폭 숫자 글꼴로 그립니다. 쉼표는 원래 글자에 있을 때만 넣고(`2026년`은 그대로), 숫자가 없으면(`—`) 그대로 보여 줍니다 |
 | `Button(String text, ButtonKind kind)`, `Button(text, iconName, kind)` | `PRIMARY`(화면당 하나), `SECONDARY`, `GHOST`, `DANGER` |
-| `Badge(String text, Tone tone)` | `set(text, tone)`. `enum Tone { NEUTRAL, ACCENT, SUCCESS, WARNING, DANGER }`, `tone.fg(tokens)`, `tone.bg(tokens)` |
+| `Badge(String text, Tone tone)` | `set(text, tone)`. `enum Tone { NEUTRAL, ACCENT, SUCCESS, WARNING, DANGER }`, `tone.fg(tokens)`, `tone.bg(tokens)`. `fg`는 어떤 seed 색에서도 `bg` 위에서 4.5:1 이상이 되도록 필요하면 조금 어둡게(다크는 밝게) 맞춥니다 |
 | `EmptyState(String iconName, String title, String description)` | `withAction(label, Runnable)`으로 버튼을 더합니다 |
 | `SegmentedControl(String... options)` | `selectedIndex()`, `setSelectedIndex(int)`, `onChange(IntConsumer)`. 선택 표시가 스프링으로 미끄러지고 좌우 화살표로도 고릅니다 |
 
