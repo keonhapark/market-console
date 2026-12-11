@@ -16,7 +16,13 @@ GJF_EXPORTS=(
   --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED
 )
 
-java_files() { find "$@" -name '*.java' 2>/dev/null | sort; }
+# 없는 디렉터리는 건너뜁니다(빈 디렉터리는 git에 올라가지 않아 새 클론에는 없을 수 있습니다).
+java_files() {
+  local d
+  for d in "$@"; do
+    if [ -d "$d" ]; then find "$d" -name '*.java'; fi
+  done | sort
+}
 
 compile_dir() { # $1=소스 디렉터리 $2=출력 $3=클래스패스
   local files
