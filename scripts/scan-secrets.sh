@@ -4,6 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 targets=("$@")
 [ ${#targets[@]} -eq 0 ] && targets=(src test tools res sql legacy config scripts docs README.md run.sh run.bat check.sh check.bat db.properties.example test.properties.example)
+# 없는 경로는 뺍니다. 그대로 두면 grep이 일치를 찾고도 종료 코드 2를 내서 검사가 통과해 버립니다.
+existing=()
+for t in "${targets[@]}"; do if [ -e "$t" ]; then existing+=("$t"); fi; done
+targets=("${existing[@]}")
 
 fail=0
 # 1) BOM 검사 (텍스트 파일만)
@@ -15,8 +19,13 @@ done < <(find "${targets[@]}" -type f \( -name '*.java' -o -name '*.sql' -o -nam
 
 # 2) 실제 비밀번호 검사. 검사 문자열 자체를 소스에 쓰지 않으려고 조립합니다.
 secret="1234""56789"
-if grep -rIl --exclude-dir=.git --exclude=scan-secrets.sh --exclude=scan-secrets.ps1 -e "$secret" "${targets[@]}" 2>/dev/null; then
+# grep 종료 코드: 0=일치 있음, 1=일치 없음, 그 밖=오류. 오류도 실패로 처리합니다.
+rc=0
+grep -rIl --exclude-dir=.git --exclude=scan-secrets.sh --exclude=scan-secrets.ps1 -e "$secret" "${targets[@]}" || rc=$?
+if [ $rc -eq 0 ]; then
   echo "위 파일에 실제 MySQL 비밀번호가 들어 있습니다"; fail=1
+elif [ $rc -ne 1 ]; then
+  echo "비밀번호 검사 중 grep 오류가 났습니다(종료 코드 $rc)"; fail=1
 fi
 
 [ $fail -eq 0 ] && echo "secret/BOM scan OK"

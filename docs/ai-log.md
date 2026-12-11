@@ -56,5 +56,7 @@
   - `tools/`가 없을 때 PMD가 `No such file tools`로 종료 코드 1을 냄 → 있는 디렉터리만 넘기도록 lint를 고침
   - `test/`·`tools/`가 없으면 `set -o pipefail` 때문에 `./check.sh build`가 메시지 없이 종료 코드 1로 끝남 → 코디네이터가 main에서 같은 방식으로 고쳐 그 수정을 따름
   - google-java-format 2.0.0과 Checkstyle 14.5.0이 JDK 21용 class file(65)이라 JDK 17에서 `UnsupportedClassVersionError` → CI에서 빌드·테스트는 JDK 17, lint만 JDK 21로 나눔
+  - C2 병합 뒤 rebase하니 `scripts/scan-secrets.sh`가 `InputsTest`의 숫자 리터럴 안에 든 비밀번호 부분 문자열을 출력하고도 통과시킴. 없는 대상 디렉터리 때문에 grep이 종료 코드 2를 냈고, `if grep`이 이를 "일치 없음"으로 처리한 것이 원인 → 있는 경로만 검사하고 grep 오류도 실패로 처리하도록 고침. 리터럴은 코디네이터 승인을 받아 같은 자릿수의 다른 숫자로 바꿈
+  - C2 코드에서 PMD 6건(`AvoidCatchingGenericException` 등) → 코디네이터 승인을 받아 의도한 코드에 `// NOPMD: <이유>`를 붙이고, 메서드 하나짜리 인터페이스마다 나오는 `ImplicitFunctionalInterface`는 규칙에서 뺌
   - google-java-format이 한글 Javadoc을 다시 접어 `./check.sh lint`가 서식 오류를 냄 → `./check.sh fmt`로 맞춤
 - 직접 판단하거나 고친 부분: 윈도우·macOS MySQL은 `shogo82148/actions-setup-mysql`(세 OS 모두 8.0.46 바이너리 제공)로 설치를 시도하고, 설치나 접속 확인이 실패할 때만 `MARKET_SKIP_DB_TESTS=1`로 DB 테스트를 건너뛰게 함. ArchUnit 검사에서 테스트 클래스(`out/test`)는 제외함. PMD에서 Swing 관용구와 겹치는 규칙(`ConstructorCallsOverridableMethod`, `AccessorMethodGeneration` 등)과 다른 도구가 이미 검사하는 규칙(`SystemPrintln`, `MissingSerialVersionUID`)을 뺌
