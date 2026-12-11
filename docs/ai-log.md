@@ -120,3 +120,15 @@
 - 독립 검토 결과 반영:
   - DB 검토 에이전트: `NTILE(5)`가 주문 수·금액이 같은 고객도 id 순서에 따라 경계 양쪽으로 나눠, 이력이 같은 두 고객이 다른 등급이 될 수 있음(시드 데이터에서 실제로 확인됨) → NTILE 뒤에 `MAX(…) OVER (PARTITION BY 값)`으로 같은 값끼리 위 구간 점수로 맞춤. 고치기 전 코드에서 실패하는 `rfmTiesGetSameScore` 추가
   - 테스트 분석 에이전트: 계획 표의 숫자로는 평균 객단가를 오늘 기준으로 내든 이틀 치로 내든 같은 20000이 나와 구분되지 않고, `rfmUsesNtile`은 R·F·M 순위가 같아 열을 바꿔 써도 통과함 → 두 경우를 가르는 테스트(`kpiAverageOrderValueUsesTodayOnly`, `rfmScoresColumnsIndependently`)를 추가. 일평균 기간의 0시 경계, 입고 예정 여러 건 합산, 첫 주문에서 취소 제외, 고객 5명 미만일 때 NTILE 상한도 테스트로 고정
+
+## 2026-12-11 기능 워커 W4 후속: QA '수정 필요' 반영 (#15)
+- 프롬프트(요지): QA 판정에 따라 위험도 경계 오판(차단)을 고치고, 일평균에 오늘 판매를 넣는 코디네이터 결정을 반영하고, rfm의 firstOrderAt 기준을 Javadoc에 적고, W3 병합 뒤 segments가 JdbcAnalyticsDao를 쓰게 하기
+- AI가 작성한 부분: `ForecastServiceImpl`의 정수 경계 판정과 정수 올림, `market.util.SalesWindow`, `JdbcAnalyticsDao.avgDailySales` 새 정의, `ForecastBoundaryTest`, `ForecastServiceTest`의 정오·경계 테스트, AppContext 병합
+- 발생한 에러와 해결:
+  - 재고 17, 14일 판매 34를 `17 ÷ (34 ÷ 14)`로 계산하면 7.000000000000001일이 되어 WARNING이 OK로 바뀜 → 남은 일수 ≤ N을 `stock × 창 초 ≤ N × 판매 × 86400`처럼 정수로 비교하고, 추천 수량의 올림도 정수 나눗셈으로 바꿔 예전의 작은 값 빼기(1e-9)를 없앰. double은 화면 표시용 일평균과 남은 일수에만 둠
+  - 새 정의에는 오늘 경과 시간이 필요한데 C2 계약 `avgDailySales(Connection, LocalDate, int)`는 날짜만 받음 → 시그니처를 `LocalDateTime now`로 바꾸는 안을 코디네이터에게 물은 뒤 진행. 호출처는 예측 서비스와 W3 테스트의 가짜 DAO뿐
+  - main 병합 때 `docs/ai-log.md`와 AppContext import가 충돌 → 양쪽 내용을 모두 살림
+- 직접 판단하거나 고친 부분:
+  - DAO와 서비스가 같은 창 길이(14일 × 86400 + 오늘 경과 초)를 쓰도록 `SalesWindow` 하나에 둠. 서비스는 DAO가 준 일평균에 창 길이를 곱해 정수 판매 수량으로 되돌린 뒤 판정함
+  - Clock의 지금보다 뒤 시각 주문은 일평균에 넣지 않음
+  - 계획 표의 숫자(avg 2 등)를 그대로 확인하려고 예측 테스트의 시계를 자정으로 바꾸고, 오늘 판매 반영은 정오 시계 테스트로 따로 확인함

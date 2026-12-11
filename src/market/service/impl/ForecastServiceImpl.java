@@ -1,6 +1,7 @@
 package market.service.impl;
 
-import java.time.LocalDate;
+import java.math.BigInteger;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -15,6 +16,7 @@ import market.domain.StockForecast;
 import market.event.EventBus;
 import market.service.ForecastService;
 import market.util.Clock;
+import market.util.SalesWindow;
 
 /**
  * 재고 소진 예측과 발주 제안(C1) 구현입니다.
@@ -24,16 +26,13 @@ import market.util.Clock;
  */
 public final class ForecastServiceImpl implements ForecastService {
   /** 남은 일수가 이 값 이하이면 CRITICAL입니다. */
-  static final double CRITICAL_DAYS = 3;
+  static final int CRITICAL_DAYS = 3;
 
   /** 남은 일수가 이 값 이하이면 WARNING입니다. */
-  static final double WARNING_DAYS = 7;
+  static final int WARNING_DAYS = 7;
 
-  /**
-   * 올림 전에 빼는 작은 값입니다. 일평균은 "수량 ÷ 14"라 1/14 × 14가 1.0000000000000002처럼 계산되면 올림이 1 커집니다. 수량이 정수라 실제
-   * 값과의 차이는 이보다 훨씬 큽니다.
-   */
-  private static final double CEIL_EPSILON = 1e-9;
+  /** 하루의 초입니다. */
+  static final long DAY_SECONDS = SalesWindow.DAY_SECONDS;
 
   /** 위험도 → 남은 일수(없으면 맨 뒤) → 상품 id 순서입니다. */
   private static final Comparator<StockForecast> ORDER =
@@ -53,7 +52,7 @@ public final class ForecastServiceImpl implements ForecastService {
    * @param analytics 집계 DAO
    * @param products 상품 DAO(목록만 씀)
    * @param bus 이벤트 버스(읽기 전용 서비스라 쓰지 않지만 생성자 규약을 맞춥니다)
-   * @param clock 오늘 날짜를 정하는 시계
+   * @param clock 지금 시각을 정하는 시계
    */
   public ForecastServiceImpl(
       Tx tx, AnalyticsDao analytics, ProductDao products, EventBus bus, Clock clock) {
@@ -65,42 +64,80 @@ public final class ForecastServiceImpl implements ForecastService {
 
   @Override
   public List<StockForecast> forecast() {
-    LocalDate today = clock.today();
+    LocalDateTime now = clock.now();
     Snapshot s =
         tx.read(c ->
             new Snapshot(
                 products.search(c, ProductQuery.all()),
-                analytics.avgDailySales(c, today, WINDOW_DAYS),
+                analytics.avgDailySales(c, now, WINDOW_DAYS),
                 analytics.plannedIncoming(c)));
+    long windowSeconds = SalesWindow.seconds(now, WINDOW_DAYS);
     List<StockForecast> out = new ArrayList<>(s.products().size());
     for (Product p : s.products()) {
+      // DAO는 일평균(double)을 주므로 창 길이를 곱해 정수 판매 수량으로 되돌립니다. 수량이 정수라 반올림하면 정확합니다.
       double avg = s.avgDaily().getOrDefault(p.id(), 0.0);
+      long sold = Math.round(avg * windowSeconds / DAY_SECONDS);
       int incoming = s.incoming().getOrDefault(p.id(), 0);
-      out.add(of(p, avg, incoming));
+      out.add(of(p, sold, windowSeconds, incoming));
     }
     out.sort(ORDER);
     return out;
   }
 
-  /** 상품 하나의 예측을 계산합니다. 판매가 없으면 남은 일수는 null이고 위험도는 NO_SALES입니다. */
-  static StockForecast of(Product p, double avgDaily, int incoming) {
-    Double daysLeft = avgDaily > 0 ? p.stock() / avgDaily : null;
-    // 추천 = ceil(일평균 × (리드타임 + 14)) + 안전재고 − 재고 − 입고 예정, 0 미만이면 0
-    long demand = (long) Math.ceil(avgDaily * (p.leadTimeDays() + COVER_DAYS) - CEIL_EPSILON);
-    long recommended = demand + p.safetyStock() - p.stock() - incoming;
-    int qty = (int) Math.min(Integer.MAX_VALUE, Math.max(0, recommended));
+  /**
+   * 상품 하나의 예측을 계산합니다. 판매가 없으면 남은 일수는 null이고 위험도는 NO_SALES입니다.
+   *
+   * <p>일평균은 {@code sold ÷ (windowSeconds ÷ 86400)}입니다. 부동소수 오차로 경계가 어긋나지 않도록(재고 17, 14일 판매 34가
+   * 7.000000000000001일이 되어 OK로 바뀌는 문제) 위험도와 추천 수량은 정수로만 계산하고, 화면에 보일 일평균과 남은 일수만 double로 둡니다.
+   *
+   * @param p 상품
+   * @param sold 기간 안 판매 수량(취소 제외)
+   * @param windowSeconds 기간 길이(초)
+   * @param incoming 입고 예정 수량
+   */
+  static StockForecast of(Product p, long sold, long windowSeconds, int incoming) {
+    double avgDaily = sold * (double) DAY_SECONDS / windowSeconds;
+    Double daysLeft = sold > 0 ? p.stock() * (double) windowSeconds / (sold * DAY_SECONDS) : null;
+    // 추천 = ceil(일평균 × (리드타임 + 14)) + 안전재고 − 재고 − 입고 예정, 0 미만이면 0.
+    // ceil(sold × 86400 × (리드타임 + 14) ÷ windowSeconds)를 정수 나눗셈으로 계산합니다(큰 값도 넘치지 않게 BigInteger).
+    BigInteger num =
+        BigInteger.valueOf(sold)
+            .multiply(BigInteger.valueOf(DAY_SECONDS))
+            .multiply(BigInteger.valueOf((long) p.leadTimeDays() + COVER_DAYS));
+    BigInteger[] qr = num.divideAndRemainder(BigInteger.valueOf(windowSeconds));
+    BigInteger demand = qr[1].signum() > 0 ? qr[0].add(BigInteger.ONE) : qr[0];
+    BigInteger recommended =
+        demand
+            .add(BigInteger.valueOf(p.safetyStock()))
+            .subtract(BigInteger.valueOf(p.stock()))
+            .subtract(BigInteger.valueOf(incoming))
+            .max(BigInteger.ZERO)
+            .min(BigInteger.valueOf(Integer.MAX_VALUE));
     return new StockForecast(
-        p.id(), p.name(), p.stock(), avgDaily, daysLeft, incoming, qty, risk(daysLeft));
+        p.id(),
+        p.name(),
+        p.stock(),
+        avgDaily,
+        daysLeft,
+        incoming,
+        recommended.intValue(),
+        risk(p.stock(), sold, windowSeconds));
   }
 
-  private static Risk risk(Double daysLeft) {
-    if (daysLeft == null) {
+  /**
+   * 남은 일수 = stock ÷ (sold × 86400 ÷ windowSeconds) ≤ N 을 양변에 곱해 정수로 비교합니다: stock × windowSeconds ≤
+   * N × sold × 86400. stock은 INT, windowSeconds는 수백만 초, sold × 86400 × 7도 long 범위 안입니다.
+   */
+  static Risk risk(long stock, long sold, long windowSeconds) {
+    if (sold <= 0) {
       return Risk.NO_SALES;
     }
-    if (daysLeft <= CRITICAL_DAYS) {
+    long lhs = stock * windowSeconds;
+    long perDay = sold * DAY_SECONDS;
+    if (lhs <= CRITICAL_DAYS * perDay) {
       return Risk.CRITICAL;
     }
-    return daysLeft <= WARNING_DAYS ? Risk.WARNING : Risk.OK;
+    return lhs <= WARNING_DAYS * perDay ? Risk.WARNING : Risk.OK;
   }
 
   /** 한 번의 읽기에서 가져온 원자료입니다. */

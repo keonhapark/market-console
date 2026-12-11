@@ -21,27 +21,37 @@ import org.junit.jupiter.api.Test;
 
 @Tag("db")
 class ForecastServiceTest {
-  /** 테스트의 "지금"은 2026-12-11 15:00으로 고정합니다. */
-  private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 11, 15, 0);
+  /**
+   * 테스트의 "지금"은 2026-12-11 00:00으로 고정합니다. 오늘 경과 시간이 0이라 집계 창이 정확히 14일이 되어 계획 표의 숫자(avg 2 등)를 그대로 확인할
+   * 수 있습니다. 오늘 판매 반영은 정오 시계를 쓰는 테스트에서 따로 봅니다.
+   */
+  private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 11, 0, 0);
+
+  /** 오늘 판매 반영을 확인할 때 쓰는 정오 시각입니다. 창은 14.5일입니다. */
+  private static final LocalDateTime NOON = NOW.withHour(12);
 
   private static final double EPS = 1e-9;
 
+  private ConnectionProvider provider;
   private ForecastService service;
   private SalesFixture fx;
   private int customer;
 
   @BeforeEach
   void setUp() throws SQLException {
-    ConnectionProvider provider = TestDb.fresh();
-    service =
-        new ForecastServiceImpl(
-            new Tx(provider),
-            new JdbcAnalyticsDao(),
-            new ProductSearchOnlyDao(),
-            new EventBus(),
-            () -> NOW);
+    provider = TestDb.fresh();
+    service = serviceAt(NOW);
     fx = new SalesFixture(provider);
     customer = fx.customer("가상 고객");
+  }
+
+  private ForecastService serviceAt(LocalDateTime now) {
+    return new ForecastServiceImpl(
+        new Tx(provider),
+        new JdbcAnalyticsDao(),
+        new ProductSearchOnlyDao(),
+        new EventBus(),
+        () -> now);
   }
 
   /** 1일 전부터 14일 전까지 하루 perDay개씩 판매합니다(합계 perDay × 14). */
@@ -136,12 +146,54 @@ class ForecastServiceTest {
   }
 
   @Test
-  void todayAndFutureSalesExcluded() throws SQLException {
+  void futureSalesExcluded() throws SQLException {
     int p = fx.product("펜", 1_000, 100, 10, 3);
-    fx.paid(customer, NOW.minusMinutes(1), p, 50, 1_000);
+    fx.paid(customer, NOW.plusMinutes(1), p, 50, 1_000);
     fx.paid(customer, NOW.plusDays(1), p, 50, 1_000);
 
-    assertEquals(Risk.NO_SALES, only().risk(), "평균은 오늘 이전 14일(완결된 날)만 씁니다");
+    assertEquals(Risk.NO_SALES, only().risk(), "Clock의 지금보다 뒤 시각 주문은 넣지 않습니다");
+  }
+
+  @Test
+  void todaySalesCountAtNoon() throws SQLException {
+    int p = fx.product("펜", 1_000, 4, 10, 3);
+    for (int d = 1; d <= ForecastService.WINDOW_DAYS; d++) {
+      fx.paid(customer, NOON.minusDays(d), p, 2, 1_000);
+    }
+    fx.paid(customer, NOON.minusHours(1), p, 1, 1_000); // 오늘 11시 판매는 들어갑니다
+    fx.paid(customer, NOON.plusHours(1), p, 50, 1_000); // 오늘 13시(지금 이후)는 빠집니다
+
+    List<StockForecast> all = serviceAt(NOON).forecast();
+    assertEquals(1, all.size());
+    StockForecast f = all.get(0);
+    // (28 + 1) ÷ (14 + 0.5) = 2.0
+    assertEquals(2.0, f.avgDailySales(), EPS);
+    assertEquals(2.0, f.daysLeft(), EPS);
+    assertEquals(40, f.recommendedQty(), "ceil(2×17)+10−4");
+    assertEquals(Risk.CRITICAL, f.risk());
+  }
+
+  @Test
+  void todaySaleRaisesRiskImmediately() throws SQLException {
+    // 재고 7, 14일 판매 14개: 정오에 오늘 판매가 없으면 남은 일수 7.25일(OK)
+    int p = fx.product("펜", 1_000, 7, 0, 0);
+    for (int d = 1; d <= ForecastService.WINDOW_DAYS; d++) {
+      fx.paid(customer, NOON.minusDays(d), p, 1, 1_000);
+    }
+    assertEquals(Risk.OK, serviceAt(NOON).forecast().get(0).risk());
+
+    // 시뮬레이터가 오늘 오전에 1개를 팔면 15 ÷ 14.5일 → 남은 일수 6.77일(WARNING)
+    fx.paid(customer, NOON.minusHours(2), p, 1, 1_000);
+    assertEquals(Risk.WARNING, serviceAt(NOON).forecast().get(0).risk());
+  }
+
+  @Test
+  void exactlySevenDaysIsWarning() throws SQLException {
+    int p = fx.product("펜", 1_000, 17, 0, 0);
+    fx.paid(customer, NOW.minusDays(1), p, 34, 1_000);
+
+    StockForecast f = only();
+    assertEquals(Risk.WARNING, f.risk(), "17 ÷ (34 ÷ 14) = 정확히 7일(double로는 7.000000000000001)");
   }
 
   @Test

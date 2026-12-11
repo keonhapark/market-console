@@ -16,6 +16,7 @@ import market.dao.AnalyticsDao;
 import market.domain.CustomerSegment;
 import market.domain.DailySales;
 import market.domain.DashboardKpi;
+import market.util.SalesWindow;
 
 /**
  * 대시보드·예측·등급용 집계 쿼리의 MySQL 구현입니다.
@@ -56,7 +57,7 @@ public final class JdbcAnalyticsDao implements AnalyticsDao {
       SELECT oi.product_id, SUM(oi.quantity) AS qty
       FROM orders o
       JOIN order_items oi ON oi.order_id = o.id
-      WHERE o.status <> 'CANCELLED' AND o.ordered_at >= ? AND o.ordered_at < ?
+      WHERE o.status <> 'CANCELLED' AND o.ordered_at >= ? AND o.ordered_at <= ?
       GROUP BY oi.product_id
       """;
 
@@ -172,19 +173,20 @@ public final class JdbcAnalyticsDao implements AnalyticsDao {
   }
 
   @Override
-  public Map<Integer, Double> avgDailySales(Connection c, LocalDate today, int windowDays)
+  public Map<Integer, Double> avgDailySales(Connection c, LocalDateTime now, int windowDays)
       throws SQLException {
     if (windowDays <= 0) {
       throw new IllegalArgumentException("windowDays는 1 이상이어야 합니다: " + windowDays);
     }
-    // 오늘은 아직 끝나지 않은 날이라 빼고, 어제까지 windowDays일(완결된 날)만 씁니다.
+    // 어제까지 windowDays일에 오늘 지금까지를 더해, 시뮬레이터가 만든 오늘 판매가 바로 예측에 반영되게 합니다.
+    double days = SalesWindow.seconds(now, windowDays) / (double) SalesWindow.DAY_SECONDS;
     Map<Integer, Double> out = new HashMap<>();
     try (PreparedStatement ps = c.prepareStatement(AVG_DAILY_SQL)) {
-      ps.setObject(1, today.minusDays(windowDays).atStartOfDay());
-      ps.setObject(2, today.atStartOfDay());
+      ps.setObject(1, SalesWindow.start(now, windowDays));
+      ps.setObject(2, now);
       try (ResultSet rs = ps.executeQuery()) {
         while (rs.next()) {
-          out.put(rs.getInt("product_id"), rs.getLong("qty") / (double) windowDays);
+          out.put(rs.getInt("product_id"), rs.getLong("qty") / days);
         }
       }
     }
