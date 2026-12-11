@@ -17,3 +17,9 @@
   - 선택 복원을 `setValueIsAdjusting(true)`로 묶었는데도 일괄 작업 바에 0개 알림이 감. `JTable.tableChanged`가 선택을 지우면서 adjusting을 스스로 끝내기 때문 → 복원하는 동안 표의 선택 리스너를 쉬게 하고 끝에 한 번만 알림
   - `emptyShowsEmptyState`의 `assertTrue(empty.isVisible())`가 항상 참이라는 QA 지적 → 그 줄을 지우고 보이는 카드 이름으로만 확인
 - 직접 판단하거나 고친 부분: 대비는 `DynamicPalette`의 옅은 톤을 바꾸는 대신 `Tone.fg`가 배지 바탕과의 대비를 보고 모자랄 때만 글자색을 조금 옮기게 함. seed 색이 바뀌어도(사용자 설정) 배지 다섯 종이 모두 AA를 넘고, 이미 통과하는 색은 그대로 둠
+
+## 2026-12-11 디자인 세션 D5 QA 차단 해소 (#11)
+- 프롬프트(요지): #36에서 화면의 `view()`나 `onShow`가 예외를 던지면 빈 화면에 갇히는 문제를 고치라는 코디네이터 요청(finally로 전환 완료, 같은 id 재시도, 회귀 테스트). 1100px 미만 펼치기 문제는 앞선 반영(경계를 넘을 때만 자동 접기)을 QA가 확인함
+- AI가 작성한 부분: `Router.navigate`의 view 예외 처리와 실패 안내 화면(다시 시도 단추), `Router.currentFailed()`, 같은 id 재시도, `RouterTest.viewOrOnShowFailureCanBeRetriedWithSameId`
+- 발생한 에러와 해결: 앞선 수정은 `onShow`·`onHide`만 감싸고 `next.view()`는 감싸지 않아, view가 던지면 `current`만 바뀐 채 리스너·애니메이션이 건너뛰어지고 같은 메뉴를 다시 눌러도 `next == current`로 무시됨 → view를 감싸 안내 화면으로 대신하고, 리스너 통지와 전환 애니메이션은 finally에서 실행하며, 실패한 화면은 같은 id로 다시 열 수 있게 함
+- 직접 판단하거나 고친 부분: 재시도할 때는 이미 내려간 이전 화면이 없으므로 `onHide`를 부르지 않음. 성공한 화면을 같은 id로 다시 부르면 지금처럼 아무것도 하지 않음

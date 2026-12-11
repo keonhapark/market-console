@@ -154,7 +154,7 @@ table.setEmptyState(new EmptyState("package", "상품이 없습니다", "새 상
 2. `onShow()`에서 `Ui.async`로 데이터를 불러오고 이벤트를 구독합니다. `onHide()`에서 구독을 해제합니다.
 3. `Pages.registerAll`에 한 줄을 더합니다: `r.register(new ProductsPage(ctx));`. 같은 묶음 안에서는 등록 순서가 사이드바 순서입니다. 사이드바 메뉴는 셸을 만들 때 정해지므로 `Pages.registerAll`은 `new AppShell(...)`보다 먼저 부릅니다.
 4. 표(`DataTable`)처럼 자기 스크롤이 있는 화면은 `view.putClientProperty(AppShell.FILL_VIEWPORT, true)`를 둡니다. 그러면 셸이 바깥 스크롤을 쓰지 않고 화면 높이를 창에 맞춥니다(스크롤바가 두 겹으로 생기지 않습니다).
-5. `onShow`·`onHide`에서 예외가 나도 화면 전환은 끝까지 진행되고, 예외는 전역 처리기(오류 토스트)로 갑니다.
+5. `view()`·`onShow`·`onHide`에서 예외가 나도 화면 전환은 끝까지 진행되고(사이드바 선택·제목 갱신), 예외는 전역 처리기(오류 토스트)로 갑니다. `view()`가 실패하면 "화면을 열지 못했습니다" 안내와 다시 시도 단추가 보입니다. 실패한 화면은 같은 메뉴를 다시 누르면 다시 시도합니다(이때 `onHide`는 부르지 않습니다).
 
 ```java
 public final class ProductsPage implements Page {
