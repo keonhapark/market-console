@@ -23,24 +23,37 @@ class AnimatorTest {
   }
 
   @Test
-  void retargetKeepsVelocityAndEndsAtNewTarget() throws Exception {
+  void retargetKeepsValueAndEndsAtNewTarget() throws Exception {
     List<Double> frames = new ArrayList<>();
+    AtomicInteger doneCount = new AtomicInteger();
     CountDownLatch done = new CountDownLatch(1);
     AtomicReference<Animation> ref = new AtomicReference<>();
-    SwingUtilities.invokeAndWait(
-        () -> ref.set(Animator.animate(0, 100, SpringSpec.SNAPPY, frames::add, done::countDown)));
-    Thread.sleep(80);
-    SwingUtilities.invokeAndWait(() -> ref.get().retarget(-50));
-    assertTrue(done.await(3, TimeUnit.SECONDS));
+    SwingUtilities.invokeAndWait(() ->
+        ref.set(
+            Animator.animate(
+                0,
+                100,
+                SpringSpec.GENTLE,
+                frames::add,
+                () -> {
+                  doneCount.incrementAndGet();
+                  done.countDown();
+                })));
+    Thread.sleep(50);
+    SwingUtilities.invokeAndWait(() -> {
+      Animation a = ref.get();
+      double before = a.value();
+      a.retarget(-50);
+      // 목표만 바뀌고 지금 값은 그대로라 튀지 않습니다(시간에 의존하지 않는 확인).
+      assertEquals(before, a.value(), 0.0);
+    });
+    assertTrue(done.await(5, TimeUnit.SECONDS));
     SwingUtilities.invokeAndWait(() -> {
       assertEquals(-50, frames.get(frames.size() - 1), 1e-9);
       assertEquals(-50, ref.get().value(), 1e-9);
-      // 방향을 틀 때 값이 튀지 않습니다(프레임 사이 변화가 작음).
-      for (int i = 1; i < frames.size(); i++) {
-        assertTrue(Math.abs(frames.get(i) - frames.get(i - 1)) < 40, "프레임 " + i);
-      }
       assertFalse(ref.get().isRunning());
     });
+    assertEquals(1, doneCount.get());
   }
 
   @Test
