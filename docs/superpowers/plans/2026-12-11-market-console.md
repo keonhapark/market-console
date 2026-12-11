@@ -231,28 +231,30 @@ record SimEvent(LocalDateTime at, String customerName, String summary, BigDecima
 - `NotFoundException(String entity, int id)`: 메시지는 `"<entity> #<id>을(를) 찾을 수 없습니다"`
 - `ConflictException(String message)`
 - `InsufficientStockException(List<Shortage> shortages)`. `record Shortage(int productId, String productName, int requested, int available)`
-- `DataAccessException(String message, SQLException cause)`. `static DataAccessException of(SQLException e)`는 연결 실패(SQLState `08xxx`)이면 "데이터베이스에 연결할 수 없습니다. MySQL이 실행 중인지 확인해 주세요.", 그 밖에는 "데이터 처리 중 오류가 발생했습니다."를 씁니다.
+- `DataAccessException(String message, SQLException cause)`. `static DataAccessException of(SQLException e)`는 연결 실패(SQLState `08xxx`)이면 "데이터베이스에 연결할 수 없습니다. MySQL이 실행 중인지 확인해 주세요.", 계정 오류(`28xxx`)이면 db.properties 확인 안내, DB 없음(오류 코드 1049)이면 DB 없음 안내, 그 밖에는 "데이터 처리 중 오류가 발생했습니다."를 씁니다.
 - `AuthException(String message, long lockedSeconds)`
 
 DB(`market.db`):
 - `interface ConnectionProvider { Connection get() throws SQLException; }`
 - `@FunctionalInterface interface SqlWork<T> { T run(Connection c) throws SQLException; }`
 - `final class Tx { Tx(ConnectionProvider p); <T> T read(SqlWork<T> w); <T> T write(SqlWork<T> w); }`: `write`는 autoCommit을 끄고, 성공하면 커밋, 예외가 나면 롤백합니다. `SQLException`은 `DataAccessException.of`로 감싸고, `AppException`은 그대로 다시 던집니다.
-- `record DbConfig(String host, int port, String user, String password, String database)`: `static DbConfig load(Path)`, `void save(Path)`, `String serverUrl()`, `String databaseUrl()`. 기본값은 `localhost`, `3306`, `root`, `shop_db`이고, URL에는 `useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul`을 붙입니다.
+  - **규칙:** `SqlWork` 안에서는 DAO만 호출하고 다른 서비스 메서드는 호출하지 않습니다. 같은 스레드에서 Tx를 중첩하면 `IllegalStateException`이 납니다(두 번째 연결이 바깥 트랜잭션의 `FOR UPDATE` 잠금을 기다리는 교착을 막기 위함입니다).
+- `record DbConfig(String host, int port, String user, String password, String database)`: `static DbConfig load(Path)`, `void save(Path)`, `String serverUrl()`, `String databaseUrl()`. 기본값은 `localhost`, `3306`, `root`, `shop_db`이고, host·database는 허용 문자만, port는 1~65535만 받으며 어기면 `ValidationException`입니다.  URL에는 `useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul`을 붙입니다.
 
 이벤트(`market.event`):
 - `sealed interface AppEvent permits ProductsChanged, CategoriesChanged, CustomersChanged, OrdersChanged, StockInsChanged`: 모두 필드 없는 record입니다.
 - `final class EventBus { <E extends AppEvent> Runnable subscribe(Class<E> type, Consumer<E> h); void publish(AppEvent e); }`: 발행한 스레드에서 동기로 전달합니다. 반환된 `Runnable`을 실행하면 구독이 해제됩니다. 핸들러 예외는 로그만 남기고 다른 핸들러 전달은 계속합니다. UI 구독자는 직접 `SwingUtilities.invokeLater`로 감쌉니다.
 
 유틸(`market.util`):
-- `Inputs.parseMoney(String field, String raw) -> BigDecimal`: 앞뒤 공백, 쉼표, 전각 숫자를 허용합니다. 0 이상 99,999,999.99 이하이고 소수점 둘째 자리까지입니다. 지수 표기는 거부합니다.
+- `Inputs.parseMoney(String field, String raw) -> BigDecimal`: 앞뒤 공백, 세 자리마다 찍은 쉼표, 전각 숫자를 허용합니다(`12,5`, `1 2`처럼 자리가 맞지 않는 쉼표·숫자 사이 공백은 거부). 0 이상 99,999,999.99 이하이고 소수점 둘째 자리까지입니다. 지수 표기는 거부합니다. 돌려주는 값은 항상 scale 2입니다.
 - `Inputs.parseQuantity(String field, String raw) -> int`: 0 이상 1,000,000 이하
 - `Inputs.parseId(String field, String raw) -> int`: 1 이상
 - `Inputs.requireText(String field, String raw, int maxLen) -> String`: trim 후 빈 값을 거부합니다.
-- `Inputs.optionalText(String raw, int maxLen) -> String`: 빈 값이면 null
+- `Inputs.optionalText(String field, String raw, int maxLen) -> String`: 빈 값이면 null. 필드 이름이 없는 `optionalText(String raw, int maxLen)`도 있습니다
+- `requireText`/`optionalText`는 앞뒤의 유니코드 공백과 폭 없는 공백(U+200B), BOM을 지운 뒤 판정합니다
 - 위 메서드는 실패하면 모두 `ValidationException(field, "<한국어 이유>")`을 던집니다.
 - `record CsvColumn<T>(String header, Function<T, String> value)`
-- `CsvExporter.write(Path file, List<T> rows, List<CsvColumn<T>> columns)`: UTF-8 BOM(Excel 한글 호환), CRLF, RFC 4180 따옴표 처리를 합니다. `=`, `+`, `-`, `@`, 탭으로 시작하는 값 앞에는 `'`를 붙입니다.
+- `CsvExporter.write(Path file, List<T> rows, List<CsvColumn<T>> columns) throws IOException`: UTF-8 BOM(Excel 한글 호환), CRLF, RFC 4180 따옴표 처리를 합니다. `=`, `+`, `-`, `@`, 탭, CR로 시작하는 값 앞에는 `'`를 붙이되, `-1500.50` 같은 순수 숫자는 그대로 둡니다. 임시 파일에 쓴 뒤 옮기므로 실패하면 파일이 남지 않습니다.
 - `interface Clock { LocalDateTime now(); static Clock system(); }`: 테스트에서 시간을 고정할 때 씁니다.
 
 DAO 인터페이스(`market.dao`, 모든 메서드의 첫 인자는 `Connection c`이고 `throws SQLException`):
