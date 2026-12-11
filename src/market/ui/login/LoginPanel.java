@@ -65,9 +65,12 @@ public final class LoginPanel extends JPanel {
   private static final int BRAND_MAX_WIDTH = 400;
   private static final int CARD_WIDTH = 380;
   private static final int SHAKE = 14;
-  private static final String INPUT_STYLE = "margin:7,8,7,8; arc:10";
-  private static final String PASSWORD_STYLE =
-      "showRevealButton: true; showCapsLock: true; " + INPUT_STYLE;
+  private static final int FIELD_ARC = 10;
+  private static final String BASE_STYLE_FORMAT =
+      "arc:"
+          + FIELD_ARC
+          + "; margin:9,12,9,12; iconTextGap:10; borderWidth:1; "
+          + "focusWidth:2; innerFocusWidth:1; ";
 
   /** 로그인 시도 결과. 성공하면 session, 실패하면 message와 잠금 남은 초가 담깁니다. */
   private record Outcome(Session session, String message, long lockedSeconds) {}
@@ -88,7 +91,7 @@ public final class LoginPanel extends JPanel {
   private final JTextField username = new JTextField(20);
   private final JPasswordField password = new JPasswordField(20);
   private final JPasswordField confirmPassword = new JPasswordField(20);
-  private final JLabel title = new JLabel("마켓 콘솔");
+  private final JLabel title = new JLabel("로그인");
   private final JLabel sub = new JLabel("관리자 계정으로 로그인해 주세요");
   private final JLabel hint = new JLabel("처음이면 '계정 만들기'로 관리자 계정을 만들어 주세요");
   private final JPanel loginIntro = new JPanel();
@@ -98,7 +101,7 @@ public final class LoginPanel extends JPanel {
   private final JButton login = new Button("로그인", ButtonKind.PRIMARY);
   private final JButton retry = new Button("다시 시도", ButtonKind.SECONDARY);
   private final JButton switchMode = new Button("계정 만들기", ButtonKind.GHOST);
-  private final Component rememberStrut = Box.createVerticalStrut(12);
+  private final Component rememberStrut = Box.createVerticalStrut(14);
   private final Component progressStrut = Box.createVerticalStrut(8);
   private final Component retryStrut = Box.createVerticalStrut(10);
   private final JLabel messageLabel = new JLabel(" ");
@@ -184,18 +187,16 @@ public final class LoginPanel extends JPanel {
   }
 
   private void configureInputs() {
-    username.setFont(Fonts.regular(13));
+    username.setFont(Fonts.regular(14));
     username.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "아이디를 입력하세요");
-    username.putClientProperty(FlatClientProperties.STYLE, INPUT_STYLE);
 
     configurePasswordField(password, "비밀번호를 입력하세요");
     configurePasswordField(confirmPassword, "비밀번호를 한 번 더 입력하세요");
   }
 
   private static void configurePasswordField(JPasswordField field, String placeholder) {
-    field.setFont(Fonts.regular(13));
+    field.setFont(Fonts.regular(14));
     field.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, placeholder);
-    field.putClientProperty(FlatClientProperties.STYLE, PASSWORD_STYLE);
   }
 
   private JPanel form() {
@@ -218,10 +219,10 @@ public final class LoginPanel extends JPanel {
     loginIntro.add(hint);
 
     FormField userField = new FormField("username", "아이디", username);
-    userField.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
+    userField.setBorder(BorderFactory.createEmptyBorder(0, 0, 14, 0));
     FormField passField = new FormField("password", "비밀번호", password);
-    passField.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
-    confirmField.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
+    passField.setBorder(BorderFactory.createEmptyBorder(0, 0, 14, 0));
+    confirmField.setBorder(BorderFactory.createEmptyBorder(0, 0, 14, 0));
     confirmField.setVisible(false);
 
     messageLabel.setFont(Fonts.regular(12));
@@ -269,6 +270,26 @@ public final class LoginPanel extends JPanel {
   private void restyle() {
     Tokens t = Theme.tokens();
     Color iconColor = t.textMuted();
+    Color fill = t.surfaceAlt();
+    String inputStyle =
+        BASE_STYLE_FORMAT
+            + "background:"
+            + ColorMath.hex(fill)
+            + "; focusedBackground:"
+            + ColorMath.hex(fill)
+            + "; borderColor:"
+            + ColorMath.hex(fill)
+            + "; focusedBorderColor:"
+            + ColorMath.hex(t.accent())
+            + "; focusColor:"
+            + ColorMath.hex(t.accent())
+            + "3D; placeholderForeground:"
+            + ColorMath.hex(t.textMuted());
+    String passwordStyle = "showRevealButton: true; showCapsLock: true; " + inputStyle;
+
+    username.putClientProperty(FlatClientProperties.STYLE, inputStyle);
+    password.putClientProperty(FlatClientProperties.STYLE, passwordStyle);
+    confirmPassword.putClientProperty(FlatClientProperties.STYLE, passwordStyle);
     username.putClientProperty(
         FlatClientProperties.TEXT_FIELD_LEADING_ICON, Icons.get("user", 16, iconColor));
     password.putClientProperty(
@@ -506,7 +527,7 @@ public final class LoginPanel extends JPanel {
   }
 
   private void refresh() {
-    title.setText(signup ? "관리자 계정 만들기" : "마켓 콘솔");
+    title.setText(signup ? "관리자 계정 만들기" : "로그인");
     title.setBorder(BorderFactory.createEmptyBorder(0, 0, signup ? 14 : 4, 0));
     loginIntro.setVisible(!signup);
     confirmField.setVisible(signup);
