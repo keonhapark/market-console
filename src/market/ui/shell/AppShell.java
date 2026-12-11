@@ -109,11 +109,10 @@ public final class AppShell {
     scrollSettle.setRepeats(false);
     scroll
         .getViewport()
-        .addChangeListener(
-            e -> {
-              ShellFreeze.setScroll(true);
-              scrollSettle.restart();
-            });
+        .addChangeListener(e -> {
+          ShellFreeze.setScroll(true);
+          scrollSettle.restart();
+        });
     glassRefresh =
         new Timer(
             500,

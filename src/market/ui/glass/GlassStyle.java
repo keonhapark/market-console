@@ -15,7 +15,7 @@ public record GlassStyle(
     double blurRadius, double refraction, double chroma, Color tint, boolean reduced) {
 
   /** 상단바용입니다. 굴절 없이 블러만 씁니다(그림자·테두리 광택은 GlassSurface가 그립니다). */
-  public static final GlassStyle BAR = new GlassStyle(12, 0, 0, null, false);
+  public static final GlassStyle BAR = new GlassStyle(7, 0, 0, null, false);
 
   /** 명령 팔레트, 모달, 토스트처럼 떠 있는 패널용입니다. */
   public static final GlassStyle PANEL = new GlassStyle(14, 0, 0, null, false);
