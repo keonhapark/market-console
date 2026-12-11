@@ -51,7 +51,7 @@ public final class EventBus {
       if (s.active && s.type.isInstance(event)) {
         try {
           s.handler.accept(event);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException e) { // NOPMD: 구독자 하나의 오류가 다른 구독자를 막지 않게 격리합니다
           LOG.log(Level.WARNING, "이벤트 처리기 오류: " + event, e);
         }
       }
