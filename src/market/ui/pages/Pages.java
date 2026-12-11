@@ -1,7 +1,9 @@
 package market.ui.pages;
 
 import market.app.AppContext;
+import market.ui.pages.customers.CustomersPage;
 import market.ui.pages.dashboard.DashboardPage;
+import market.ui.pages.segments.SegmentsPage;
 import market.ui.shell.PageRegistry;
 
 /** 모든 화면을 셸에 등록합니다. 기능 워커는 자기 화면을 여기에 한 줄씩 더합니다. */
@@ -17,5 +19,7 @@ public final class Pages {
    */
   public static void registerAll(PageRegistry r, AppContext ctx) {
     r.register(new DashboardPage(ctx));
+    r.register(new CustomersPage(ctx));
+    r.register(new SegmentsPage(ctx));
   }
 }
