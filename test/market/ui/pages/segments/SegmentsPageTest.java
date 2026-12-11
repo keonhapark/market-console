@@ -90,9 +90,9 @@ class SegmentsPageTest {
     SegmentsPage p = show();
     await("표", () -> p.table().rows().size() == 4);
     onEdt(() -> {
-      assertEquals("2명", p.countText(Segment.VIP));
+      assertEquals("2", p.countText(Segment.VIP));
       assertEquals("매출 비중 75.0%", p.shareText(Segment.VIP));
-      assertEquals("0명", p.countText(Segment.NEW));
+      assertEquals("0", p.countText(Segment.NEW));
       assertEquals("매출 비중 0.0%", p.shareText(Segment.NEW));
       assertEquals("content", p.visibleCard());
     });
@@ -116,7 +116,7 @@ class SegmentsPageTest {
   void noOrdersShowsZeroCardsNotError() throws Exception {
     service.rows = List.of();
     SegmentsPage p = show();
-    await("빈 결과", () -> "0명".equals(p.countText(Segment.VIP)));
+    await("빈 결과", () -> "0".equals(p.countText(Segment.VIP)));
     onEdt(() -> {
       assertEquals("content", p.visibleCard());
       assertTrue(p.table().rows().isEmpty());

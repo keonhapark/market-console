@@ -5,10 +5,7 @@ import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.file.Path;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -150,31 +147,32 @@ public final class CustomersPage implements Page {
   }
 
   private JComponent body() {
-    JPanel body = new JPanel(new BorderLayout(16, 0));
+    JPanel body = new JPanel(new BorderLayout(0, 16));
     body.setOpaque(false);
     Card list = new Card();
     list.add(table, BorderLayout.CENTER);
     body.add(list, BorderLayout.CENTER);
     Card recent = new Card("최근 주문");
-    recent.setPreferredSize(new Dimension(380, 0));
+    recent.setPreferredSize(new Dimension(0, 300));
     recentBody.setOpaque(false);
     recentBody.add(new EmptyState("user", "고객을 선택해 주세요", "목록에서 고객을 고르면 최근 주문 5건을 보여 드립니다"), "hint");
     recentBody.add(recentTable, "list");
     recentBody.add(recentError, "error");
     recentTable.setEmptyState(new EmptyState("receipt", "주문이 없습니다", "이 고객은 아직 주문하지 않았습니다"));
     recent.add(recentBody, BorderLayout.CENTER);
-    body.add(recent, BorderLayout.EAST);
+    body.add(recent, BorderLayout.SOUTH);
     return body;
   }
 
   private static List<Column<Customer>> customerColumns() {
     return List.of(
-        Column.<Customer>number("ID", Customer::id, 7),
-        Column.<Customer>text("이름", Customer::name, 14),
-        Column.<Customer>text("이메일", Customer::email, 25),
-        Column.<Customer>text("전화번호", Customer::phone, 16),
-        Column.<Customer>text("주소", Customer::address, 22),
-        Column.<Customer>text("등록일", Customer::createdAt, 16));
+        Column.<Customer>number("ID", Customer::id, 6),
+        Column.<Customer>text("이름", Customer::name, 11),
+        Column.<Customer>text("이메일", Customer::email, 27),
+        Column.<Customer>text("전화번호", Customer::phone, 18),
+        Column.<Customer>text("주소", Customer::address, 25),
+        Column.<Customer>text(
+            "등록일", c -> c.createdAt() == null ? null : c.createdAt().toLocalDate(), 13));
   }
 
   private static List<Column<Order>> orderColumns() {
@@ -183,7 +181,7 @@ public final class CustomersPage implements Page {
         Column.<Order>text("일시", Order::orderedAt, 34),
         new Column<Order>(
             "상태", o -> o.status().label(), 22, Align.CENTER, null, CustomersPage::statusBadge),
-        Column.<Order>number("금액", o -> won(o.totalAmount()), 26));
+        Column.<Order>number("금액", Order::totalAmount, 26));
   }
 
   private static JComponent statusBadge(Order o) {
@@ -198,16 +196,6 @@ public final class CustomersPage implements Page {
       case DELIVERED -> Tone.SUCCESS;
       case CANCELLED -> Tone.NEUTRAL;
     };
-  }
-
-  /** 금액을 반올림하지 않고 ₩와 천 단위 쉼표로 씁니다. 소수는 있을 때만 붙입니다(예: ₩12,000, ₩19.99). */
-  static String won(BigDecimal v) {
-    if (v == null) {
-      return "—";
-    }
-    DecimalFormat f = new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.ROOT));
-    String s = f.format(v.abs());
-    return (v.signum() < 0 ? "-₩" : "₩") + s;
   }
 
   /** 고객 목록을 다시 불러옵니다. 검색어가 있으면 검색 결과입니다. */

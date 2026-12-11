@@ -192,15 +192,6 @@ class CustomersPageTest {
   }
 
   @Test
-  void wonKeepsDecimalsWithoutRounding() {
-    assertEquals("₩19.99", CustomersPage.won(new BigDecimal("19.99")));
-    assertEquals("₩12,000", CustomersPage.won(new BigDecimal("12000.00")));
-    assertEquals("₩1,234,567.5", CustomersPage.won(new BigDecimal("1234567.50")));
-    assertEquals("-₩1,500.5", CustomersPage.won(new BigDecimal("-1500.50")));
-    assertEquals("—", CustomersPage.won(null));
-  }
-
-  @Test
   void csvWritesRowsAndAddsExtension(@TempDir Path dir) throws Exception {
     assertEquals(dir.resolve("a.csv"), CustomersPage.csvPath(dir.resolve("a")));
     assertEquals(dir.resolve("b.CSV"), CustomersPage.csvPath(dir.resolve("b.CSV")));

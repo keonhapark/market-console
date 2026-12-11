@@ -7,7 +7,10 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.io.File;
 import java.io.IOException;
@@ -22,8 +25,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
@@ -66,6 +67,10 @@ import market.util.CsvExporter;
  * <p>DB 호출은 {@link Ui#async}로 하고, 실패하면 오류 상태와 "다시 시도" 버튼을 보여 줍니다. 주문·고객이 바뀌면 다시 계산합니다.
  */
 public final class SegmentsPage implements Page {
+  /** 도넛 조각 순서입니다. 조각 색(DonutChart.colorAt)이 등급 배지 색과 맞도록 늘어놓습니다. */
+  private static final List<Segment> DONUT_ORDER =
+      List.of(Segment.VIP, Segment.NEW, Segment.LOYAL, Segment.AT_RISK, Segment.REGULAR);
+
   private static final DateTimeFormatter CSV_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   private final SegmentService service;
@@ -129,7 +134,7 @@ public final class SegmentsPage implements Page {
     JPanel lower = new JPanel(new BorderLayout(20, 0));
     lower.setOpaque(false);
     Card donutCard = new Card("매출 비중");
-    donut.setPreferredSize(new Dimension(300, 280));
+    donut.setPreferredSize(new Dimension(200, 220));
     donutCard.add(donut, BorderLayout.CENTER);
     JPanel donutWrap = new JPanel(new BorderLayout());
     donutWrap.setOpaque(false);
@@ -151,54 +156,40 @@ public final class SegmentsPage implements Page {
 
   private static List<Column<CustomerSegment>> columns() {
     return List.of(
-        Column.<CustomerSegment>text("고객", CustomerSegment::customerName, 18),
+        Column.<CustomerSegment>text("고객", CustomerSegment::customerName, 15),
         new Column<CustomerSegment>(
-            "등급", s -> s.segment().label(), 13, Align.CENTER, null, SegmentsPage::segmentBadge),
+            "등급", s -> s.segment().label(), 16, Align.CENTER, null, SegmentsPage::segmentBadge),
         new Column<CustomerSegment>(
-            "R",
-            CustomerSegment::recency,
-            8,
+            "R · F · M",
+            s -> s.recency() + "/" + s.frequency() + "/" + s.monetary(),
+            29,
             Align.CENTER,
             null,
-            s -> scoreBadge("R", s.recency())),
-        new Column<CustomerSegment>(
-            "F",
-            CustomerSegment::frequency,
-            8,
-            Align.CENTER,
-            null,
-            s -> scoreBadge("F", s.frequency())),
-        new Column<CustomerSegment>(
-            "M",
-            CustomerSegment::monetary,
-            8,
-            Align.CENTER,
-            null,
-            s -> scoreBadge("M", s.monetary())),
-        Column.<CustomerSegment>number("주문 수", CustomerSegment::orderCount, 10),
-        Column.<CustomerSegment>number("매출", s -> won(s.totalAmount()), 16),
-        Column.<CustomerSegment>text("최근 주문", CustomerSegment::lastOrderAt, 19));
+            SegmentsPage::scoreBadges),
+        Column.<CustomerSegment>number("주문 수", CustomerSegment::orderCount, 14),
+        Column.<CustomerSegment>number("매출", CustomerSegment::totalAmount, 26));
+  }
+
+  /** R, F, M 점수 배지 세 개를 한 칸에 놓습니다. */
+  private static JComponent scoreBadges(CustomerSegment s) {
+    JPanel p = new JPanel(new FlowLayout(FlowLayout.CENTER, 3, 0));
+    p.setOpaque(false);
+    p.add(scoreBadge("R", s.recency()));
+    p.add(scoreBadge("F", s.frequency()));
+    p.add(scoreBadge("M", s.monetary()));
+    p.setToolTipText(
+        "최근성 " + s.recency() + " · 빈도 " + s.frequency() + " · 금액 " + s.monetary() + "점 (1~5)");
+    return p;
   }
 
   private static JComponent segmentBadge(CustomerSegment s) {
     return new Badge(s.segment().label(), tone(s.segment()));
   }
 
-  /** R/F/M 점수 배지입니다. 4점 이상은 성공색, 2점 이하는 주의색입니다. */
+  /** 점수 배지 하나입니다. 4점 이상은 성공색, 2점 이하는 주의색입니다. */
   static Badge scoreBadge(String axis, int score) {
-    Badge b =
-        new Badge(
-            axis + score, score >= 4 ? Tone.SUCCESS : score <= 2 ? Tone.WARNING : Tone.NEUTRAL);
-    b.setToolTipText(axisName(axis) + " " + score + "점 (1~5, 클수록 좋음)");
-    return b;
-  }
-
-  private static String axisName(String axis) {
-    return switch (axis) {
-      case "R" -> "최근성";
-      case "F" -> "빈도";
-      default -> "금액";
-    };
+    Tone t = score >= 4 ? Tone.SUCCESS : score <= 2 ? Tone.WARNING : Tone.NEUTRAL;
+    return new Badge(axis + score, t);
   }
 
   /** 등급별 배지 색입니다. */
@@ -251,10 +242,14 @@ public final class SegmentsPage implements Page {
     all = loaded.segments();
     List<String> labels = new ArrayList<>();
     List<Double> values = new ArrayList<>();
+    Map<Segment, Double> revenue = new EnumMap<>(Segment.class);
     for (SegmentSummary s : loaded.summary()) {
       cards.get(s.segment()).set(s);
-      labels.add(s.segment().label());
-      values.add(s.revenue().doubleValue());
+      revenue.put(s.segment(), s.revenue().doubleValue());
+    }
+    for (Segment s : DONUT_ORDER) {
+      labels.add(s.label());
+      values.add(revenue.getOrDefault(s, 0.0));
     }
     donut.setSlices(labels, values);
     table.setLoading(false);
@@ -339,33 +334,45 @@ public final class SegmentsPage implements Page {
     private final JLabel revenue = new JLabel("—");
 
     SegmentCard(Segment s) {
-      JPanel body = new JPanel();
+      JPanel body = new JPanel(new GridBagLayout());
       body.setOpaque(false);
-      body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
       JPanel head = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 0));
       head.setOpaque(false);
-      head.add(new Dot(s.ordinal()));
+      head.add(new Dot(DONUT_ORDER.indexOf(s)));
       JLabel name = new JLabel(s.label());
       name.setFont(Fonts.semibold(14));
       head.add(name);
+      // 숫자 글꼴에는 한글이 없어 "명"은 따로 둡니다.
       count.setFont(Fonts.numeric(26));
+      JLabel unit = new JLabel("명");
+      unit.setFont(Fonts.semibold(15));
+      JPanel countRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+      countRow.setOpaque(false);
+      countRow.add(count);
+      countRow.add(unit);
       share.setFont(Fonts.regular(13));
       revenue.setFont(Fonts.regular(13));
-      Button csv = new Button("CSV로 저장", "download", ButtonKind.GHOST);
+      Button csv = new Button("CSV 저장", ButtonKind.GHOST);
       csv.setToolTipText("이 등급 고객 CSV로 저장");
       csv.addActionListener(e -> exportCsv(s));
-      for (JComponent c : new JComponent[] {head, count, share, revenue, csv}) {
-        c.setAlignmentX(0f);
-        body.add(c);
-        body.add(Box.createVerticalStrut(6));
+      GridBagConstraints g = new GridBagConstraints();
+      g.gridx = 0;
+      g.weightx = 1;
+      g.anchor = GridBagConstraints.LINE_START;
+      g.insets = new Insets(0, 0, 6, 0);
+      for (JComponent c : new JComponent[] {head, countRow, share, revenue}) {
+        g.fill = GridBagConstraints.HORIZONTAL;
+        body.add(c, g);
       }
+      g.fill = GridBagConstraints.NONE;
+      body.add(csv, g);
       card.add(body, BorderLayout.CENTER);
       Theme.addListener(this::recolor);
       recolor();
     }
 
     void set(SegmentSummary s) {
-      count.setText(String.format(Locale.KOREA, "%,d명", s.customerCount()));
+      count.setText(String.format(Locale.KOREA, "%,d", s.customerCount()));
       share.setText("매출 비중 " + percent(s.revenueShare()));
       revenue.setText(won(s.revenue()));
     }
