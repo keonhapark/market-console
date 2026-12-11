@@ -59,6 +59,8 @@ jobs:
         run: java -version && ./check.sh build
       - name: 린트 (JDK 21)
         run: JAVA_HOME="${{ steps.jdk21.outputs.path }}" PATH="${{ steps.jdk21.outputs.path }}/bin:$PATH" ./check.sh lint
+      - name: MySQL 접속 확인
+        run: mysql -h 127.0.0.1 -P 3306 -u root -p"$MARKET_TEST_DB_PASSWORD" -e "SELECT VERSION()"
       - name: 테스트 (JDK 17, MySQL 8.0 서비스 컨테이너)
         run: ./check.sh test
       - name: 화면 스냅샷
@@ -95,11 +97,17 @@ jobs:
         with:
           mysql-version: "8.0"
           root-password: ci-only-root
+      - id: mysqlcheck
+        name: MySQL 접속 확인
+        if: steps.mysql.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: mysql -h 127.0.0.1 -P 3306 -u root "-p$env:MARKET_TEST_DB_PASSWORD" -e "SELECT VERSION()"
       - name: MySQL이 없으면 DB 테스트 건너뛰기
-        if: steps.mysql.outcome != 'success'
+        if: steps.mysql.outcome != 'success' || steps.mysqlcheck.outcome != 'success'
         shell: pwsh
         run: |
-          Write-Host "MySQL 설치에 실패해 db 태그 테스트를 건너뜁니다"
+          Write-Host "MySQL 설치나 접속에 실패해 db 태그 테스트를 건너뜁니다"
           "MARKET_SKIP_DB_TESTS=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - uses: actions/cache@v6
         with:
@@ -149,10 +157,15 @@ jobs:
         with:
           mysql-version: "8.0"
           root-password: ci-only-root
+      - id: mysqlcheck
+        name: MySQL 접속 확인
+        if: steps.mysql.outcome == 'success'
+        continue-on-error: true
+        run: mysql -h 127.0.0.1 -P 3306 -u root -p"$MARKET_TEST_DB_PASSWORD" -e "SELECT VERSION()"
       - name: MySQL이 없으면 DB 테스트 건너뛰기
-        if: steps.mysql.outcome != 'success'
+        if: steps.mysql.outcome != 'success' || steps.mysqlcheck.outcome != 'success'
         run: |
-          echo "MySQL 설치에 실패해 db 태그 테스트를 건너뜁니다"
+          echo "MySQL 설치나 접속에 실패해 db 태그 테스트를 건너뜁니다"
           echo "MARKET_SKIP_DB_TESTS=1" >> "$GITHUB_ENV"
       - uses: actions/cache@v6
         with:
