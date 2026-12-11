@@ -40,12 +40,16 @@ class ForecastRowsTest {
 
   @Test
   void orderableSkipsZeroQty() {
-    assertEquals(List.of(1, 3, 4), ForecastRows.orderable(ALL).stream().map(StockForecast::productId).toList());
+    assertEquals(
+        List.of(1, 3, 4),
+        ForecastRows.orderable(ALL).stream().map(StockForecast::productId).toList());
   }
 
   @Test
   void previewSkipsNoSales() {
-    assertEquals(List.of(1, 2, 3), ForecastRows.preview(ALL, 3).stream().map(StockForecast::productId).toList());
+    assertEquals(
+        List.of(1, 2, 3),
+        ForecastRows.preview(ALL, 3).stream().map(StockForecast::productId).toList());
     assertTrue(ForecastRows.preview(List.of(ALL.get(3)), 3).isEmpty());
   }
 
@@ -60,7 +64,8 @@ class ForecastRowsTest {
 
   @Test
   void csvColumnsCoverEveryValue() {
-    List<String> values = ForecastRows.csvColumns().stream().map(c -> c.value().apply(ALL.get(0))).toList();
+    List<String> values =
+        ForecastRows.csvColumns().stream().map(c -> c.value().apply(ALL.get(0))).toList();
     assertEquals(List.of("상품1", "4", "2.0", "2.0일", "긴급", "0", "40"), values);
     assertEquals("", ForecastRows.csvColumns().get(3).value().apply(ALL.get(3)));
   }

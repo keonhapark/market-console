@@ -22,7 +22,11 @@ class DashboardMetricsTest {
     List<DailySales> out = new ArrayList<>();
     for (int i = 0; i < n; i++) {
       boolean sold = i >= salesFromIndex;
-      out.add(new DailySales(LocalDate.of(2026, 11, 1).plusDays(i), sold ? b("1000.00") : b("0.00"), sold ? 1 : 0));
+      out.add(
+          new DailySales(
+              LocalDate.of(2026, 11, 1).plusDays(i),
+              sold ? b("1000.00") : b("0.00"),
+              sold ? 1 : 0));
     }
     return out;
   }

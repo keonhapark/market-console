@@ -3,102 +3,386 @@ package market.ui.pages.dashboard;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
+import java.awt.GridLayout;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.Timer;
 import market.app.AppContext;
+import market.domain.DashboardKpi;
+import market.domain.Order;
+import market.domain.OrderQuery;
+import market.domain.Risk;
+import market.domain.SimEvent;
+import market.domain.StockForecast;
+import market.event.OrdersChanged;
+import market.event.ProductsChanged;
+import market.event.StockInsChanged;
+import market.ui.Formats;
+import market.ui.components.Button;
+import market.ui.components.ButtonKind;
 import market.ui.components.Card;
 import market.ui.components.EmptyState;
 import market.ui.components.KpiCard;
 import market.ui.components.SegmentedControl;
 import market.ui.components.Tone;
+import market.ui.components.Ui;
 import market.ui.components.charts.LineChart;
+import market.ui.pages.forecast.ForecastRows;
+import market.ui.pages.forecast.StockInRegistration;
 import market.ui.shell.NavGroup;
+import market.ui.shell.Navigator;
 import market.ui.shell.Page;
+import market.ui.theme.Fonts;
+import market.ui.theme.Theme;
 
 /**
- * 대시보드 화면의 배치입니다(지표 카드 4개, 매출 추이, 재고 예측 미리보기, 최근 주문). 데이터 연결은 W4가 이 클래스에 더합니다. 지금은 모든 칸이 빈 상태입니다.
+ * 대시보드 화면입니다(A05, C1). 지표 카드 4개와, 상황에 따라 순서가 바뀌는 카드 4장(매출 추이, 재고 예측, 최근 주문, 실시간 주문)으로 이루어집니다. 화면의
+ * 모든 숫자는 DB에서 옵니다.
  */
 public final class DashboardPage implements Page {
 
   private static final int GAP = 20;
+  private static final int RELOAD_DELAY_MS = 300;
+  private static final int PREVIEW_ROWS = 3;
+  private static final int RECENT_ROWS = 5;
+  private static final int LIVE_ROWS = 5;
+  private static final int[] RANGES = {14, 30, 90};
+
+  /** 지표 카드를 두 줄(2×2)로 접는 너비입니다. */
+  private static final int KPI_FOLD_BELOW = 900;
 
   private final AppContext ctx;
-  private final JPanel view = new JPanel(new GridBagLayout());
+  private final JPanel view = new JPanel(new BorderLayout(0, GAP));
   private final KpiCard sales = new KpiCard("오늘 매출");
   private final KpiCard orders = new KpiCard("오늘 주문");
-  private final KpiCard average = new KpiCard("평균 주문 금액");
-  private final KpiCard risk = new KpiCard("재고 위험 상품");
+  private final KpiCard average = new KpiCard("평균 객단가");
+  private final KpiCard lowStock = new KpiCard("품절 임박 상품");
+  private final JPanel kpiRow = new JPanel(new GridLayout(1, 4, GAP, GAP));
+  private final CardBoard board = new CardBoard();
   private final LineChart trend = new LineChart();
-  private final SegmentedControl range = new SegmentedControl("7일", "30일", "90일");
+  private final SegmentedControl range = new SegmentedControl("14일", "30일", "90일");
+  private final JPanel forecastList = list();
+  private final JPanel recentList = list();
+  private final JPanel liveList = list();
+  private final Button plan = new Button("추천 수량으로 입고 예정 등록", "truck", ButtonKind.PRIMARY);
+  private final SectionBody trendBody;
+  private final SectionBody forecastBody;
+  private final SectionBody recentBody;
+  private final SectionBody liveBody;
+
+  private final Deque<SimEvent> events = new ArrayDeque<>();
+  private final List<Runnable> subscriptions = new ArrayList<>();
+  private final Timer reloadTimer = new Timer(RELOAD_DELAY_MS, e -> reload());
+
+  private DashboardKpi kpi;
+  private List<StockForecast> forecasts = List.of();
+  private List<Order> recent = List.of();
+  private int summaryGeneration;
+  private int trendGeneration;
+  private int recentGeneration;
+  private boolean shown;
 
   /**
    * 대시보드를 만듭니다.
    *
-   * @param ctx 서비스 조립(W4가 데이터 연결에 씁니다)
+   * @param ctx 서비스 조립
    */
   public DashboardPage(AppContext ctx) {
     this.ctx = ctx;
+    reloadTimer.setRepeats(false);
     view.setOpaque(false);
-    for (KpiCard k : List.of(sales, orders, average, risk)) {
+
+    kpiRow.setOpaque(false);
+    for (KpiCard k : List.of(sales, orders, average, lowStock)) {
       k.setValue("—", null, Tone.NEUTRAL);
+      kpiRow.add(k);
     }
-    range.setSelectedIndex(1);
+    view.add(kpiRow, BorderLayout.NORTH);
+
     trend.setPreferredSize(new Dimension(520, 240));
-    trend.setSeries(List.of(), List.of(), null);
-    layoutCards();
+    trendBody =
+        new SectionBody(
+            trend,
+            new EmptyState("chart-column", "아직 매출이 없습니다", "주문이 들어오면 추이를 보여 드립니다"),
+            this::loadTrend);
+    forecastBody =
+        new SectionBody(
+            forecastContent(),
+            new EmptyState("package-search", "예측할 판매 기록이 없습니다", "주문이 쌓이면 남은 재고 일수를 보여 드립니다"),
+            this::loadSummary);
+    recentBody =
+        new SectionBody(
+            recentList,
+            new EmptyState("receipt", "아직 주문이 없습니다", "새 주문을 등록하거나 시뮬레이터를 켜 보세요"),
+            this::loadRecent);
+    liveBody =
+        new SectionBody(
+            liveList,
+            new EmptyState("radio", "시뮬레이터가 멈춰 있습니다", "시뮬레이터를 켜면 주문이 여기에 실시간으로 보입니다"),
+            this::renderLive);
+
+    board.addCard(CardPriority.SALES, trendCard());
+    board.addCard(CardPriority.ORDERS, card("최근 주문", null, recentBody));
+    board.addCard(CardPriority.FORECAST, card("재고 소진 예측", forecastLink(), forecastBody));
+    board.addCard(CardPriority.LIVE, card("실시간 주문", null, liveBody));
+    view.add(board, BorderLayout.CENTER);
+
+    range.setSelectedIndex(0);
+    range.onChange(i -> loadTrend());
+    plan.addActionListener(e ->
+        StockInRegistration.confirmAndPlan(
+            view, ctx, ForecastRows.preview(forecasts, PREVIEW_ROWS), plan));
+    view.addComponentListener(
+        new java.awt.event.ComponentAdapter() {
+          @Override
+          public void componentResized(java.awt.event.ComponentEvent e) {
+            foldKpis(view.getWidth());
+          }
+        });
   }
 
-  /** 서비스 조립입니다. */
-  AppContext ctx() {
-    return ctx;
-  }
-
-  private void layoutCards() {
-    GridBagConstraints c = new GridBagConstraints();
-    c.fill = GridBagConstraints.BOTH;
-    c.insets = new Insets(0, 0, GAP, GAP);
-    c.weightx = 1;
-    c.gridy = 0;
-    KpiCard[] kpis = {sales, orders, average, risk};
-    for (int i = 0; i < kpis.length; i++) {
-      c.gridx = i;
-      c.insets = new Insets(0, 0, GAP, i == kpis.length - 1 ? 0 : GAP);
-      view.add(kpis[i], c);
+  private void foldKpis(int width) {
+    GridLayout g = (GridLayout) kpiRow.getLayout();
+    int columns = width < KPI_FOLD_BELOW ? 2 : 4;
+    if (g.getColumns() != columns) {
+      g.setColumns(columns);
+      g.setRows(4 / columns);
+      kpiRow.revalidate();
     }
-    Card trendCard = new Card("매출 추이");
-    JPanel rangeRow = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-    rangeRow.setOpaque(false);
-    rangeRow.add(range);
-    trendCard.add(rangeRow, BorderLayout.SOUTH);
-    trendCard.add(trend, BorderLayout.CENTER);
-    c.gridx = 0;
-    c.gridy = 1;
-    c.gridwidth = 3;
-    c.weighty = 1;
-    c.insets = new Insets(0, 0, GAP, GAP);
-    view.add(trendCard, c);
-    Card forecast = new Card("재고 예측 미리보기");
-    forecast.add(
-        new EmptyState("package-search", "예측할 판매 기록이 없습니다", "주문이 쌓이면 남은 재고 일수를 보여 드립니다"),
-        BorderLayout.CENTER);
-    c.gridx = 3;
-    c.gridwidth = 1;
-    c.insets = new Insets(0, 0, GAP, 0);
-    view.add(forecast, c);
-    Card recent = new Card("최근 주문");
-    recent.add(
-        new EmptyState("receipt", "아직 주문이 없습니다", "새 주문을 등록하거나 시뮬레이터를 켜 보세요"), BorderLayout.CENTER);
-    recent.setPreferredSize(new Dimension(400, 280));
-    c.gridx = 0;
-    c.gridy = 2;
-    c.gridwidth = 4;
-    c.weighty = 0;
-    c.insets = new Insets(0, 0, 0, 0);
-    view.add(recent, c);
+  }
+
+  private static JPanel list() {
+    JPanel p = new JPanel();
+    p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+    p.setOpaque(false);
+    return p;
+  }
+
+  private JComponent forecastContent() {
+    JPanel p = new JPanel(new BorderLayout(0, 12));
+    p.setOpaque(false);
+    p.add(forecastList, BorderLayout.NORTH);
+    p.add(plan, BorderLayout.SOUTH);
+    p.setPreferredSize(new Dimension(300, 280));
+    return p;
+  }
+
+  private static Button forecastLink() {
+    Button link = new Button("전체 보기", ButtonKind.GHOST);
+    link.addActionListener(e -> Navigator.navigate("forecast"));
+    return link;
+  }
+
+  private static Card card(String title, JComponent action, JComponent body) {
+    Card c = new Card();
+    JLabel heading = new JLabel(title);
+    heading.setFont(Fonts.semibold(16));
+    JPanel head = new JPanel(new BorderLayout());
+    head.setOpaque(false);
+    head.add(heading, BorderLayout.CENTER);
+    if (action != null) {
+      JPanel east = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+      east.setOpaque(false);
+      east.add(action);
+      head.add(east, BorderLayout.EAST);
+    }
+    c.add(head, BorderLayout.NORTH);
+    c.add(body, BorderLayout.CENTER);
+    return c;
+  }
+
+  private Card trendCard() {
+    return card("매출 추이", range, trendBody);
+  }
+
+  // ---- 데이터 ----
+
+  private void reload() {
+    loadSummary();
+    loadTrend();
+    loadRecent();
+    renderLive();
+  }
+
+  /** 지표와 예측을 함께 불러옵니다. 지표의 "3일 안 소진" 문구와 카드 순서에 예측이 필요해서입니다. */
+  private void loadSummary() {
+    int mine = ++summaryGeneration;
+    Ui.async(
+        () -> new Summary(ctx.analytics().kpi(), ctx.forecast().forecast()),
+        s -> {
+          if (mine != summaryGeneration) {
+            return;
+          }
+          kpi = s.kpi();
+          forecasts = s.forecasts();
+          showKpi();
+          showForecast();
+          reorderCards();
+        },
+        e -> {
+          if (mine != summaryGeneration) {
+            return;
+          }
+          kpi = null;
+          forecasts = List.of();
+          for (KpiCard k : List.of(sales, orders, average, lowStock)) {
+            k.setValue("—", "불러오지 못했습니다", Tone.DANGER);
+          }
+          forecastBody.showError();
+        });
+  }
+
+  private record Summary(DashboardKpi kpi, List<StockForecast> forecasts) {}
+
+  private void loadTrend() {
+    int mine = ++trendGeneration;
+    int days = RANGES[Math.max(0, range.selectedIndex())];
+    Ui.async(
+        () -> DashboardMetrics.trend(ctx.analytics().daily(days * 2), days),
+        t -> {
+          if (mine != trendGeneration) {
+            return;
+          }
+          if (t.empty()) {
+            trendBody.showEmpty();
+          } else {
+            trend.setSeries(t.dates(), t.current(), t.previous());
+            trendBody.showContent();
+          }
+        },
+        e -> {
+          if (mine == trendGeneration) {
+            trendBody.showError();
+          }
+        });
+  }
+
+  private void loadRecent() {
+    int mine = ++recentGeneration;
+    Ui.async(
+        () -> ctx.orders().search(new OrderQuery(null, null, null, null, RECENT_ROWS)),
+        rows -> {
+          if (mine != recentGeneration) {
+            return;
+          }
+          recent = rows;
+          showRecent();
+        },
+        e -> {
+          if (mine == recentGeneration) {
+            recentBody.showError();
+          }
+        });
+  }
+
+  // ---- 그리기 ----
+
+  private void showKpi() {
+    DashboardMetrics.Delta salesDelta =
+        DashboardMetrics.delta(kpi.todaySales(), kpi.yesterdaySales());
+    sales.setValue(Formats.won(kpi.todaySales()), salesDelta.text(), salesDelta.tone());
+    DashboardMetrics.Delta orderDelta =
+        DashboardMetrics.delta(
+            java.math.BigDecimal.valueOf(kpi.todayOrders()),
+            java.math.BigDecimal.valueOf(kpi.yesterdayOrders()));
+    orders.setValue(kpi.todayOrders() + "건", orderDelta.text(), orderDelta.tone());
+    DashboardMetrics.Delta avgDelta =
+        DashboardMetrics.delta(
+            kpi.averageOrderValue(),
+            DashboardMetrics.average(kpi.yesterdaySales(), kpi.yesterdayOrders()));
+    average.setValue(Formats.won(kpi.averageOrderValue()), avgDelta.text(), avgDelta.tone());
+    int critical = ForecastRows.count(forecasts, Risk.CRITICAL);
+    lowStock.setValue(
+        kpi.lowStockCount() + "개",
+        critical == 0 ? "3일 안 소진 예상 없음" : "3일 안 소진 예상 " + critical + "개",
+        critical == 0 ? Tone.NEUTRAL : Tone.DANGER);
+  }
+
+  private void showForecast() {
+    List<StockForecast> top = ForecastRows.preview(forecasts, PREVIEW_ROWS);
+    fill(forecastList, top.stream().map(DashboardRows::forecast).toList());
+    plan.setEnabled(!ForecastRows.orderable(top).isEmpty());
+    if (top.isEmpty()) {
+      forecastBody.showEmpty();
+    } else {
+      forecastBody.showContent();
+    }
+  }
+
+  private void showRecent() {
+    fill(recentList, recent.stream().map(DashboardRows::order).toList());
+    if (recent.isEmpty()) {
+      recentBody.showEmpty();
+    } else {
+      recentBody.showContent();
+    }
+  }
+
+  private void renderLive() {
+    fill(liveList, events.stream().map(DashboardRows::event).toList());
+    if (events.isEmpty()) {
+      liveBody.showEmpty();
+    } else {
+      liveBody.showContent();
+    }
+  }
+
+  private static void fill(JPanel target, List<JComponent> rows) {
+    target.removeAll();
+    for (int i = 0; i < rows.size(); i++) {
+      if (i > 0) {
+        target.add(Box.createVerticalStrut(14));
+      }
+      rows.get(i).setAlignmentX(0);
+      target.add(rows.get(i));
+    }
+    target.revalidate();
+    target.repaint();
+  }
+
+  private void reorderCards() {
+    if (kpi != null) {
+      board.reorder(CardPriority.order(kpi, forecasts, simulatorRunning()));
+    }
+  }
+
+  // ---- 시뮬레이터 ----
+
+  /** W2 시뮬레이터가 병합되기 전에는 자리표시자가 예외를 던지므로 "멈춤"으로 봅니다. */
+  private boolean simulatorRunning() {
+    try {
+      return ctx.simulator().isRunning();
+    } catch (UnsupportedOperationException e) {
+      return false;
+    }
+  }
+
+  private void subscribeSimulator() {
+    try {
+      subscriptions.add(ctx.simulator().addListener(e -> Ui.onEdt(() -> onSimEvent(e))));
+    } catch (UnsupportedOperationException e) {
+      // 시뮬레이터가 아직 없으면 실시간 카드는 안내 문구를 보여 줍니다.
+      events.clear();
+    }
+  }
+
+  void onSimEvent(SimEvent e) {
+    if (!shown) {
+      return;
+    }
+    events.addFirst(e);
+    while (events.size() > LIVE_ROWS) {
+      events.removeLast();
+    }
+    renderLive();
+    reorderCards();
   }
 
   @Override
@@ -124,5 +408,44 @@ public final class DashboardPage implements Page {
   @Override
   public JComponent view() {
     return view;
+  }
+
+  @Override
+  public void onShow() {
+    onHide();
+    shown = true;
+    subscriptions.add(ctx.events().subscribe(OrdersChanged.class, e -> reloadLater()));
+    subscriptions.add(ctx.events().subscribe(ProductsChanged.class, e -> reloadLater()));
+    subscriptions.add(ctx.events().subscribe(StockInsChanged.class, e -> reloadLater()));
+    subscriptions.add(Theme.addListener(this::repaintRows));
+    subscribeSimulator();
+    reload();
+  }
+
+  /** 줄 글자색은 만들 때 정해지므로 테마가 바뀌면 다시 만듭니다. */
+  private void repaintRows() {
+    showForecast();
+    showRecent();
+    renderLive();
+  }
+
+  /** 이벤트는 배경 스레드에서 몰려올 수 있어 EDT로 넘긴 뒤 잠깐 모았다가 한 번만 다시 불러옵니다. */
+  private void reloadLater() {
+    Ui.onEdt(() -> {
+      if (shown) {
+        reloadTimer.restart();
+      }
+    });
+  }
+
+  @Override
+  public void onHide() {
+    shown = false;
+    subscriptions.forEach(Runnable::run);
+    subscriptions.clear();
+    reloadTimer.stop();
+    summaryGeneration++;
+    trendGeneration++;
+    recentGeneration++;
   }
 }

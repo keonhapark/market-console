@@ -8,7 +8,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import javax.swing.Box;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
@@ -82,8 +81,7 @@ public final class ForecastPage implements Page {
     table.setRowKey(StockForecast::productId);
     table.setEmptyState(new EmptyState("package-search", "보여 줄 상품이 없습니다", "다른 위험도를 골라 보세요"));
     table.addBulkAction(
-        "선택 항목 입고 예정 등록",
-        rows -> StockInRegistration.confirmAndPlan(view, ctx, rows, null));
+        "선택 항목 입고 예정 등록", rows -> StockInRegistration.confirmAndPlan(view, ctx, rows, null));
     Card tableCard = new Card();
     tableCard.add(table, BorderLayout.CENTER);
     tableCard.add(note(), BorderLayout.SOUTH);
@@ -97,8 +95,7 @@ public final class ForecastPage implements Page {
     body.add(errorCard, ERROR);
     view.add(body, BorderLayout.CENTER);
     filter.onChange(i -> applyFilter());
-    planAll.addActionListener(
-        e -> StockInRegistration.confirmAndPlan(view, ctx, all, planAll));
+    planAll.addActionListener(e -> StockInRegistration.confirmAndPlan(view, ctx, all, planAll));
     csv.addActionListener(e -> export());
     showSummary();
     setActions(false);
@@ -132,8 +129,8 @@ public final class ForecastPage implements Page {
   private static JComponent note() {
     JLabel l =
         new JLabel(
-            "<html>일평균은 최근 14일과 오늘 지금까지의 판매(취소 제외)를 기간 길이로 나눈 값입니다. 추천 수량은 일평균 × (리드타임 + 14일) + 안전재고"
-                + " − 재고 − 입고 예정이며, 0보다 작으면 0입니다.</html>");
+            "<html>일평균은 최근 14일과 오늘 지금까지의 판매(취소 제외)를 기간 길이로 나눈 값입니다. 추천 수량은 일평균 × (리드타임 + 14일) +"
+                + " 안전재고 − 재고 − 입고 예정이며, 0보다 작으면 0입니다.</html>");
     l.setFont(Fonts.regular(12));
     l.setForeground(Theme.tokens().textMuted());
     return l;
@@ -145,7 +142,12 @@ public final class ForecastPage implements Page {
         Column.<StockForecast>number("재고", StockForecast::stock, 8),
         Column.<StockForecast>number("일평균", f -> ForecastRows.avgText(f.avgDailySales()), 9),
         new Column<StockForecast>(
-            "남은 일수", f -> ForecastRows.daysText(f.daysLeft()), 27, Align.LEFT, null, ForecastPage::runway),
+            "남은 일수",
+            f -> ForecastRows.daysText(f.daysLeft()),
+            27,
+            Align.LEFT,
+            null,
+            ForecastPage::runway),
         new Column<StockForecast>(
             "위험",
             f -> ForecastRows.label(f.risk()),
@@ -159,8 +161,7 @@ public final class ForecastPage implements Page {
 
   private static JComponent runway(StockForecast f) {
     RunwayBar bar = new RunwayBar();
-    bar.set(
-        f.daysLeft() == null ? 0 : f.daysLeft(), ForecastRows.RUNWAY_MAX_DAYS, f.risk());
+    bar.set(f.daysLeft() == null ? 0 : f.daysLeft(), ForecastRows.RUNWAY_MAX_DAYS, f.risk());
     JLabel days = new JLabel(ForecastRows.daysText(f.daysLeft()));
     days.setFont(Fonts.semibold(12));
     days.setForeground(ForecastRows.tone(f.risk()).fg(Theme.tokens()));
@@ -236,9 +237,7 @@ public final class ForecastPage implements Page {
       return;
     }
     List<StockForecast> rows = table.rows();
-    Ui.async(
-        () -> write(file, rows),
-        n -> Toast.success(view, n + "건을 저장했습니다"));
+    Ui.async(() -> write(file, rows), n -> Toast.success(view, n + "건을 저장했습니다"));
   }
 
   private static int write(File file, List<StockForecast> rows) {
@@ -246,7 +245,8 @@ public final class ForecastPage implements Page {
       CsvExporter.write(file.toPath(), rows, ForecastRows.csvColumns());
       return rows.size();
     } catch (IOException e) {
-      ValidationException wrapped = new ValidationException("file", "파일을 저장하지 못했습니다. 경로와 권한을 확인해 주세요");
+      ValidationException wrapped =
+          new ValidationException("file", "파일을 저장하지 못했습니다. 경로와 권한을 확인해 주세요");
       wrapped.initCause(e);
       throw wrapped;
     }
@@ -288,12 +288,11 @@ public final class ForecastPage implements Page {
 
   /** 이벤트는 배경 스레드에서 오고 몰릴 수 있어, EDT로 넘긴 뒤 잠깐 모았다가 한 번만 다시 불러옵니다. */
   private void reloadLater() {
-    Ui.onEdt(
-        () -> {
-          if (!subscriptions.isEmpty()) {
-            reloadTimer.restart();
-          }
-        });
+    Ui.onEdt(() -> {
+      if (!subscriptions.isEmpty()) {
+        reloadTimer.restart();
+      }
+    });
   }
 
   @Override

@@ -18,7 +18,7 @@ final class CardBoard extends JPanel {
   private static final long serialVersionUID = 1L;
 
   private final transient Map<String, JComponent> cards = new LinkedHashMap<>();
-  private List<String> order = new ArrayList<>();
+  private transient List<String> order = new ArrayList<>();
 
   /** 움직이는 동안의 출발 자리입니다. 비어 있으면 움직이지 않습니다. */
   private final transient Map<String, Rectangle> from = new LinkedHashMap<>();
