@@ -114,10 +114,10 @@ npx -y @mermaid-js/mermaid-cli -i docs/erd.mmd -o docs/report/erd.png -b transpa
 
 ## CI 구성
 
-GitHub Actions(`.github/workflows/ci.yml`)에서 `build-ubuntu`, `build-windows`, `build-macos` 세 잡을 실행합니다.
+GitHub Actions(`.github/workflows/ci.yml`)에서 제출 실행 환경인 Windows(`windows-latest`)의 `build-windows` 잡을 필수 검사로 실행합니다.
 
-- **Ubuntu:** MySQL 8.0 서비스 컨테이너로 전체 빌드·린트·DB 통합 테스트를 실행합니다.
-- **Windows / macOS:** MySQL 8.0 설치를 시도하며, 러너 환경에서 설치나 접속이 실패할 경우 `MARKET_SKIP_DB_TESTS=1`로 DB 없는 단위·아키텍처 테스트까지 검증합니다.
+- **Windows (`build-windows`):** JDK 17로 빌드·테스트하고 JDK 21로 린트를 실행합니다. MySQL 8.0 설치를 시도하며, 러너 환경에서 설치나 접속이 실패할 경우 `MARKET_SKIP_DB_TESTS=1`로 DB 없는 단위·아키텍처 테스트까지 검증합니다.
+- **macOS (로컬):** 개발 환경에서는 `./check.sh all`로 전체 빌드·린트·DB 통합 테스트를 확인합니다.
 
 ## 외부 라이브러리와 라이선스
 
