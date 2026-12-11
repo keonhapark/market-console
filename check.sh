@@ -62,11 +62,14 @@ lint() {
     java "${GJF_EXPORTS[@]}" -jar lib/dev/google-java-format-2.0.0-all-deps.jar --dry-run --set-exit-if-changed $files \
       || { echo "포맷이 맞지 않는 파일이 있습니다. ./check.sh fmt 로 고칠 수 있습니다"; exit 1; }
   fi
-  if [ -f config/checkstyle.xml ] && [ -n "$files" ]; then
-    java -jar lib/dev/checkstyle-14.5.0-all.jar -c config/checkstyle.xml src tools
+  # Checkstyle·PMD는 src와 tools만 검사합니다(테스트 코드는 제외). 없는 디렉터리를 넘기면 PMD가 실패하므로 걸러 냅니다.
+  local d dirs=()
+  for d in src tools; do if [ -d "$d" ]; then dirs+=("$d"); fi; done
+  if [ -f config/checkstyle.xml ] && [ ${#dirs[@]} -gt 0 ]; then
+    java -jar lib/dev/checkstyle-14.5.0-all.jar -c config/checkstyle.xml "${dirs[@]}"
   fi
-  if [ -f config/pmd.xml ] && [ -n "$files" ]; then
-    lib/dev/pmd/bin/pmd check --no-progress --no-cache -d src,tools -R config/pmd.xml -f text
+  if [ -f config/pmd.xml ] && [ ${#dirs[@]} -gt 0 ]; then
+    lib/dev/pmd/bin/pmd check --no-progress --no-cache -d "$(IFS=,; echo "${dirs[*]}")" -R config/pmd.xml -f text
   fi
   echo "lint OK"
 }
