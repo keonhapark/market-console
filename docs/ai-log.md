@@ -100,6 +100,44 @@
   - main(Q1)의 PMD 규칙에 D1 `Icons`(UseProperClassLoader), D2 `SpringSpec`(LogicInversion)이 걸림 → 각 브랜치에서 고침
 - 직접 판단하거나 고친 부분: 틴트·광택·테두리·그림자는 렌더러가 아니라 `GlassSurface`가 맡게 나눔(테스트가 순수 굴절 결과를 비교할 수 있도록), 라이트 틴트 알파를 120에서 70으로 낮춤(유리 뒤가 비치도록), 전역 "유리 효과 줄이기" 스위치를 W5 설정 화면용으로 둠
 
+## 2026-12-11 디자인 세션 D4 (#10)
+- 프롬프트(요지): 계획 D4의 고정 시그니처대로 공용 컴포넌트(카드, 지표 카드, 버튼, 입력, 표, 토스트, 대화상자, 토글, 차트 4종, EDT 유틸)를 만들고 라이트·다크로 그려 시안과 비교하기
+- AI가 작성한 부분: `market.ui.components` 전체와 `charts` 하위 패키지(차트는 하위 에이전트가 따로 작업한 것을 옮겨 옴), 테스트 4개 클래스(`DataTableTest`, `FormDialogTest`, `MoneyFieldTest`, `ChartsTest`), `docs/ui-components.md` 컴포넌트 절, 스냅숏 2장
+- 발생한 에러와 해결:
+  - `DataTable`에서 `JTable`을 필드 초기화로 만들었더니 열 정의가 대입되기 전에 모델이 열 수를 물어 NPE → 생성자에서 열 정의를 넣은 뒤 만들도록 옮김
+  - `List.of`로 만든 목록 필드가 `-Xlint:serial` 경고(직렬화 불가 타입)로 빌드 실패 → `transient`로 표시
+  - 갤러리 렌더에서 선택한 행이 칠해지지 않음. `printAll`로 그리면 JTable이 인쇄용으로 판단해 선택을 그리지 않기 때문이었음 → 컴포넌트 문제가 아니어서 갤러리만 `paint`로 바꿈
+  - 지표 카드 숫자가 보이지 않음. 공간이 모자랄 때 GridBagLayout이 최소 크기(0)로 줄였기 때문 → 숫자 영역 최소 크기를 선호 크기로 맞춤
+  - 높이가 낮은 선 그래프에서 세로축 글자가 겹침 → 줄 간격이 글자 높이보다 좁으면 글자만 건너뛰게 함
+- 직접 판단하거나 고친 부분: CI(우분투)가 화면 없는 환경이라 `JDialog`를 만들 수 없음 → `FormDialog`를 대화상자로 감싸지는 패널로 만들고 검증 흐름(`submit`)을 창 없이 시험할 수 있게 함. 토스트도 창 없이 레이어드 패널만 있으면 뜨게 해 D5의 전역 오류 처리기 테스트가 개수를 셀 수 있게 함. 선택한 행은 옅은 포인트 색(`accentSoft`)으로는 구분이 안 돼 표면색에 포인트 색 12%를 섞음
+- 독립 검토(Frontend Developer 에이전트) 결과 반영:
+  - `MoneyField.setValue`가 소수를 반올림해, 12,000.50원 상품을 손대지 않고 저장해도 12,001원이 됨 → 소수를 유지하는 형식으로 바꾸고 다시 읽어 같은 금액인지 테스트
+  - 저장 중에 Esc나 창 닫기로 폼이 닫히면 저장은 끝났는데 화면은 취소로 처리함 → 닫기 동작을 폼이 가로채 저장 중에는 무시하고, 입력 칸도 잠금. 결과가 null인 폼을 위해 `wasSaved()` 추가
+  - 지표 카드에 "—"를 넣어도 진행 중이던 카운트업이 숫자를 다시 그림, "2026년"이 "2,026년"이 됨 → 애니메이션을 취소하고 쉼표는 원래 글자에 있을 때만 넣음
+  - 기본 로케일이 독일어면 금액 칸에 "12.000"이 들어가 12원으로 읽힘 → 모든 숫자 형식에 `Locale.KOREA` 지정
+  - 창이 닫힌 뒤 `Ui.async` 오류 토스트가 보이지 않는 패널에 붙음 → 보이는 호스트·창을 먼저 찾고 기본 호스트는 약한 참조로 보관. 실패 뒤 정리용 `Ui.async(work, onSuccess, onFailure)` 추가
+  - 일괄 작업 바 유리가 스크롤 뒤 갱신되지 않고 마지막 행을 가림, 표 칸 배지·런웨이 막대 툴팁이 사라짐, 테마 전환 뒤 일부 글자색이 남음, 토글·배지가 화면 읽기 프로그램에 노출되지 않음 → 각각 고침
+- D2 QA 권고 반영(코디네이터 요청, 이 브랜치에서): `Animation.retarget(double)`·`value()` 추가(지표 카드 연속 갱신과 토글 연타에서 속도를 이어받음), 애니메이션마다 만들던 Swing 타이머를 공용 타이머 하나로 바꿈, from·to가 NaN이면 타이머가 끝나지 않던 문제를 예외로 막음, 마지막 프레임 안에서 취소해도 onDone이 불리던 문제 수정, `cancelled`를 volatile로. `AnimatorTest` 5개 추가
+
+## 2026-12-11 디자인 세션 D5 (#11)
+- 프롬프트(요지): 계획 D5 시그니처(`Page`, `NavGroup`, `PageRegistry`, `Pages.registerAll`, `AppShell(ctx, registry)`의 open·navigate·frame·setCommandPalette·setLiveIndicator, `GlobalErrorHandler.install`)를 그대로 지키며 앱 셸과 대시보드 배치를 만들기
+- AI가 작성한 부분: `market.ui.shell`(AppShell, Sidebar, TopBar, Router, Page, NavGroup, PageRegistry, AmbientBackground, GlobalErrorHandler, CommandHook), `market.ui.pages.Pages`, `DashboardPage`(배치만), 테스트 4개 클래스, 스냅숏 3장
+- 발생한 에러와 해결:
+  - CI(우분투)는 화면이 없어 `JFrame`을 만들면 `HeadlessException` → 창을 처음 필요할 때 만들도록 하고, 셸의 배치·전환·오류 토스트는 창 없이 시험하게 함. 로컬에서도 `-Djava.awt.headless=true`로 돌려 확인
+  - 화면이 없는 환경에서 `Toolkit.getMenuShortcutKeyMaskEx()`가 `HeadlessException`을 던짐 → 그때는 Ctrl을 씀
+  - 상단바 단추의 "⌘K"가 깨져 보임. 줄인 글꼴(MarketSans)에 ⌘ 글리프가 없기 때문 → command 아이콘 옆에 K만 씀
+  - 일반 `JComponent`는 `getAccessibleContext()`가 null이라 사이드바·LIVE 표시에 읽기 이름을 넣다 NPE가 날 수 있었음 → 각각 접근성 객체를 만들어 돌려줌
+  - PMD `UseLocaleWithCaseConversions`(운영체제 이름 소문자 변환) → `Locale.ROOT` 지정
+- 직접 판단하거나 고친 부분: 사용자가 직접 접은 사이드바는 창을 넓혀도 펼치지 않음. 같은 오류 문구가 짧은 시간에 반복되면 토스트를 한 번만 띄움. 명령 팔레트는 W5가 붙이므로 팩토리가 없을 때는 상단바 단추를 숨김
+- 독립 검토(프론트엔드 개발 에이전트) 결과 반영:
+  - 1100px 미만 창에서 사이드바를 펼치면 레이아웃 때마다 다시 접혀 펼 수 없음 → 경계를 넘을 때만 반응하게 하고 `userCanExpandInNarrowWindow` 테스트 추가
+  - 화면의 `onShow`·`onHide`가 예외를 던지면 전환이 멈추고 그 화면을 떠날 수 없음 → 각각 감싸 전역 처리기로 넘기고 전환은 끝까지 진행, `pageCallbackErrorDoesNotBlockNavigation` 테스트 추가
+  - 테마를 바꿔도 지금 보이지 않는 화면은 LAF가 바뀌지 않음 → 테마 리스너에서 나머지 화면에도 `updateComponentTreeUI`
+  - 표가 있는 화면에서 스크롤바가 두 겹으로 생김 → `AppShell.FILL_VIEWPORT` 속성으로 화면 높이를 창에 맞출 수 있게 함
+  - 화면이 많거나 창이 낮으면 메뉴가 접기 단추 밑으로 들어가 누를 수 없음 → 메뉴 영역을 잘라 그리고 휠·방향키로 스크롤
+  - Tab 자동 스크롤 시 초점 칸이 상단바 밑에 숨음, 유리 갱신 타이머가 멈추지 않음, 전환 스냅샷이 페이지 전체 크기·저해상도·스크롤 위치 불일치 → 각각 고침
+  - 닫힌 팔레트의 Esc·Ctrl+K 액션이 같은 창의 다른 키 동작을 가로챔, 팔레트 초점 복원·Tab 가둠·화면 이동 시 닫기 없음, `setLiveIndicator`의 EDT 계약 없음, 반복 예외 로그 폭주, 명령 단추 읽기 이름 "K" → 각각 고침
+
 ## 2026-12-11 코디네이터 세션 C4 (#4)
 - 프롬프트(요지): 계획 Task C4대로 고정 씨앗의 가상 데이터 생성기, NOW() 기준 상대 날짜, 기존 상품 보존, 다시 만들기
 - AI가 작성한 부분: `SeedCatalog`(카테고리 6, 상품 40), `tools/market/tools/SeedGenerator`, `res/seed.sql`(= `sql/seed.sql`), `SeedLoader`, 테스트 7개
