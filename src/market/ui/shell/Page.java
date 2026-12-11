@@ -25,4 +25,12 @@ public interface Page {
 
   /** 다른 화면으로 넘어갈 때 EDT에서 불립니다. 이벤트 구독 해제를 여기서 합니다. */
   default void onHide() {}
+
+  /**
+   * 다른 화면이 {@link Navigator#navigate(String, Object)}로 넘긴 값을 받습니다. EDT에서 {@code onShow}보다 먼저 불립니다.
+   * 이미 이 화면이 보이는 중이면 {@code onShow} 없이 이것만 불리므로, 필요하면 여기서 다시 불러옵니다.
+   *
+   * @param arg 넘겨받은 값(null이 아님)
+   */
+  default void onArgument(Object arg) {}
 }

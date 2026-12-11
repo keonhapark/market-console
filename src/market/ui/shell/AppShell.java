@@ -108,6 +108,7 @@ public final class AppShell {
               }
             });
     Toast.setHost(stage);
+    Navigator.install(this::navigate);
     // 테마를 바꾸면 창 트리 밖에 있는(지금 보이지 않는) 화면도 새 모양으로 바꿉니다.
     Theme.addListener(this::updateHiddenPages);
   }
@@ -170,6 +171,19 @@ public final class AppShell {
   public void navigate(String pageId) {
     commandHook.close();
     router.navigate(pageId);
+  }
+
+  /**
+   * 인자와 함께 화면을 바꿉니다. 인자는 받는 화면의 {@link Page#onArgument}로 먼저 전달됩니다. 화면 코드에서는 {@link Navigator}를 씁니다.
+   * EDT에서 부릅니다.
+   *
+   * @param pageId 화면 id
+   * @param arg 넘길 값(null이면 인자 없이 이동)
+   * @throws IllegalArgumentException 등록되지 않은 id면
+   */
+  public void navigate(String pageId, Object arg) {
+    commandHook.close();
+    router.navigate(pageId, arg);
   }
 
   /** 지금 화면입니다. 아직 없으면 null입니다. */
