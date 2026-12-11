@@ -106,12 +106,12 @@ market/
 
 | 규칙 이름 | 강제 내용 |
 |---|---|
-| `uiDoesNotTouchPersistence` | `market.ui..`는 `market.dao..`, `market.db..`, `java.sql..`에 의존하지 않습니다. |
-| `daoIsolated` | `market.dao..`는 `market.service..`, `market.ui..`에 의존하지 않습니다. |
-| `domainIsPure` | `market.domain..`은 `java..`와 `market.domain..`에만 의존합니다. |
-| `servicesUseDaoInterfaces` | `market.service..`는 `market.dao.jdbc..`에 의존하지 않습니다. |
-| `systemOutOnlyInConsole` | `market.console..` 밖에서 `System.out`을 참조하지 않습니다. |
-| `noPrintStackTrace` | 전체 앱 코드에서 `Throwable.printStackTrace()` 호출을 금지합니다. |
+| `uiDoesNotTouchPersistence` | 화면(`ui`)은 DAO·DB 연결·JDBC를 직접 쓰지 않습니다. |
+| `daoIsolated` | DAO(`dao`)는 서비스·화면을 참조하지 않습니다. |
+| `domainIsPure` | 도메인(`domain`)은 자바 표준과 도메인끼리만 참조합니다. |
+| `servicesUseDaoInterfaces` | 서비스(`service`)는 DAO 구현체가 아닌 인터페이스만 씁니다. |
+| `systemOutOnlyInConsole` | `System.out`은 콘솔(`console`)에서만 씁니다. |
+| `noPrintStackTrace` | `printStackTrace()` 호출을 금지합니다. |
 
 ---
 
@@ -213,15 +213,6 @@ FlatLaf 3.8과 `Graphics2D` 반투명 유리 상단바, 접히는 사이드바, 
 | 주문·입고·판매·예측·시뮬레이터 | 8 | 96 | 96 | 0 | `OrderService`(23), `ForecastService`(16), `AnalyticsService`(15), `StockInService`(14), `SimulatorService`(13), `SalesService`(7), `ForecastBoundary`(7), `ForecastSeed`(1) |
 | UI (테마·모션·글래스·컴포넌트·셸·화면·팔레트) | 34 | 152 | 151 | 0 | `PaletteSearch`(15), `ProductsPage`(8), `DashboardMetrics`(7), `SegmentsPage`(7), `ThemeTest`(7, macOS 1 건너뜀), `CustomersPage`/`ForecastRows`/`LoginPanel`/`SettingsPage`(각 6), `CommandPalette`(5) 등 |
 | **합계** | **67** | **499** | **498** | **0** | **실패 0건 (건너뜀 1건: macOS 글꼴)** |
-
-### 8.3 측정된 리퀴드 글래스 성능 (`GlassPerf`, D3)
-
-| 표면 유형 | 측정 결과 (p95) | 비고 |
-|---|---|---|
-| 상단바 (`BAR`) | 6.9 ms | 16 ms 프레임 예산 이내 |
-| 오버레이 패널 (`PANEL`) | 17.2 ms (캐시 적중 시 4.0 ms) | 배경 불변 시 캐시 재사용으로 4.0 ms 유지 |
-| 토스트·일괄 작업 바 (`PILL`) | 2.9 ms | 16 ms 프레임 예산 이내 |
-
 
 ---
 
