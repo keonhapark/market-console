@@ -7,6 +7,7 @@ import market.ui.pages.products.ProductsPage;
 import market.ui.pages.stats.StatsPage;
 import market.ui.pages.customers.CustomersPage;
 import market.ui.pages.segments.SegmentsPage;
+import market.ui.pages.forecast.ForecastPage;
 import market.ui.shell.PageRegistry;
 
 /** 모든 화면을 셸에 등록합니다. 기능 워커는 자기 화면을 여기에 한 줄씩 더합니다. */
@@ -27,5 +28,6 @@ public final class Pages {
     r.register(new StatsPage(ctx));
     r.register(new CustomersPage(ctx));
     r.register(new SegmentsPage(ctx));
+    r.register(new ForecastPage(ctx));
   }
 }
