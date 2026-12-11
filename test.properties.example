@@ -1,0 +1,5 @@
+# 테스트용 MySQL 접속 정보입니다. test.properties로 복사해 채워 주세요.
+# 환경 변수 MARKET_TEST_DB_URL, MARKET_TEST_DB_USER, MARKET_TEST_DB_PASSWORD가 있으면 그 값이 우선합니다.
+url=jdbc:mysql://localhost:3306/
+user=root
+password=

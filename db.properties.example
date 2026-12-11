@@ -1,0 +1,7 @@
+# 이 파일을 db.properties로 복사한 뒤 MySQL 접속 정보를 채워 주세요.
+# db.properties는 Git과 제출물에 포함되지 않습니다.
+host=localhost
+port=3306
+user=root
+password=
+database=shop_db

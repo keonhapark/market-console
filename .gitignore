@@ -1,0 +1,22 @@
+# 빌드 산출물
+out/
+bin/
+build/
+
+# 개발용 jar (scripts/fetch-dev-deps로 받음)
+lib/dev/
+
+# 로컬 접속 정보 (실제 비밀번호가 들어 있음)
+db.properties
+test.properties
+
+# OS·IDE
+.DS_Store
+__MACOSX/
+.idea/
+*.iml
+.vscode/*
+!.vscode/settings.json
+
+# 제출물 작업본
+dist/
