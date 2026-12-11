@@ -5,7 +5,7 @@ import market.domain.Category;
 
 /** 카테고리 관리(A07). */
 public interface CategoryService {
-  /** 카테고리를 만듭니다. 이름이 겹치면 ConflictException입니다. */
+  /** 카테고리를 만듭니다. 이름이 겹치면(대소문자 무시) ValidationException(field="name")입니다. */
   Category create(String name);
 
   /** 이름을 바꿉니다. */
