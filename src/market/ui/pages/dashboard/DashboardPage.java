@@ -58,6 +58,7 @@ public final class DashboardPage implements Page {
   /** 지표 카드를 두 줄(2×2)로 접는 너비입니다. */
   private static final int KPI_FOLD_BELOW = 900;
 
+  private final Button simToggle = new Button("시작", "play", ButtonKind.GHOST);
   private final AppContext ctx;
   private final JPanel view = new JPanel(new BorderLayout(0, GAP));
   private final KpiCard sales = new KpiCard("오늘 매출");
@@ -132,7 +133,8 @@ public final class DashboardPage implements Page {
     board.addCard(CardPriority.SALES, trendCard());
     board.addCard(CardPriority.ORDERS, card("최근 주문", null, recentBody));
     board.addCard(CardPriority.FORECAST, card("재고 소진 예측", forecastLink(), forecastBody));
-    board.addCard(CardPriority.LIVE, card("실시간 주문", null, liveBody));
+    simToggle.addActionListener(e -> toggleSimulator());
+    board.addCard(CardPriority.LIVE, card("실시간 주문", simToggle, liveBody));
     view.add(board, BorderLayout.CENTER);
 
     range.setSelectedIndex(0);
@@ -331,7 +333,37 @@ public final class DashboardPage implements Page {
     if (!ctx.simulator().isRunning()) {
       ctx.simulator().start(60);
     }
+    refreshSimToggle();
     renderLive();
+  }
+
+  /** 대시보드에서 시뮬레이터를 켜고 끕니다. 끈 뒤에도 다시 켤 수 있습니다. */
+  private void toggleSimulator() {
+    if (!ctx.simulator().isRunning()) {
+      startSimulator();
+      return;
+    }
+    // stop()은 처리 중인 주문을 기다리므로 화면 스레드 밖에서 부릅니다.
+    simToggle.setEnabled(false);
+    Ui.async(
+        () -> {
+          ctx.simulator().stop();
+          return true;
+        },
+        r -> {
+          simToggle.setEnabled(true);
+          refreshSimToggle();
+        },
+        error -> {
+          simToggle.setEnabled(true);
+          refreshSimToggle();
+        });
+  }
+
+  private void refreshSimToggle() {
+    boolean running = ctx.simulator().isRunning();
+    simToggle.setText(running ? "정지" : "시작");
+    simToggle.setIconName(running ? "pause" : "play");
   }
 
   private void renderLive() {
@@ -410,6 +442,7 @@ public final class DashboardPage implements Page {
     subscriptions.add(ctx.events().subscribe(StockInsChanged.class, e -> reloadLater()));
     subscriptions.add(Theme.addListener(this::repaintRows));
     subscriptions.add(ctx.simulator().addListener(e -> Ui.onEdt(() -> onSimEvent(e))));
+    refreshSimToggle();
     reload();
   }
 

@@ -177,5 +177,6 @@ public final class SimulatorPage implements Page {
     throughput.setValue(recent.size() + "건", null, Tone.NEUTRAL);
     boolean running = ctx.simulator().isRunning();
     toggle.setText(running ? "정지" : "시작");
+    toggle.setIconName(running ? "pause" : "play");
   }
 }

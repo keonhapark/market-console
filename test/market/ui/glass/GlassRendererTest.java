@@ -205,7 +205,7 @@ class GlassRendererTest {
           g.fill(area);
         };
     new GlassRenderer().render(spy, bar, barShape, 2, GlassStyle.BAR);
-    // BAR(blurRadius=6) 기준 여백은 14px 이하(전체 창 높이 900px 대비 아주 작음)입니다.
+    // BAR(blurRadius=7) 기준 여백은 16px 이하(전체 창 높이 900px 대비 아주 작음)입니다.
     assertTrue(captured[0].height <= bar.height + 32, "캡처 높이: " + captured[0].height);
     assertTrue(captured[0].width <= bar.width + 32, "캡처 너비: " + captured[0].width);
     assertTrue(clipped[0].height <= bar.height + 32, "클립 높이: " + clipped[0].height);

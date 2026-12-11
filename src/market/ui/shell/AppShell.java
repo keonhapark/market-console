@@ -98,8 +98,21 @@ public final class AppShell {
     commandHook = new CommandHook(stage, root, content);
     sidebar.addWidthListener(root::revalidate);
     router.addListener(this::pageShown);
-    // 스크롤하면 상단바 유리 뒤가 바뀝니다. 스크롤된 동안에는 데이터 갱신도 비치도록 가끔 다시 그립니다.
-    scroll.getViewport().addChangeListener(e -> topBar.setDirty());
+    // 스크롤하면 상단바 유리 뒤가 바뀝니다. 스크롤하는 동안에는 유리를 고정하고, 멈춘 뒤 한 번만 다시 계산합니다.
+    Timer scrollSettle =
+        new Timer(
+            120,
+            e -> {
+              ShellFreeze.setScroll(false);
+              topBar.setDirty();
+            });
+    scrollSettle.setRepeats(false);
+    scroll
+        .getViewport()
+        .addChangeListener(e -> {
+          ShellFreeze.setScroll(true);
+          scrollSettle.restart();
+        });
     glassRefresh =
         new Timer(
             500,

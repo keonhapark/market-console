@@ -14,14 +14,14 @@ import java.awt.Color;
 public record GlassStyle(
     double blurRadius, double refraction, double chroma, Color tint, boolean reduced) {
 
-  /** 상단바용입니다. 넓고 낮아서 굴절을 조금 약하게 둡니다. */
-  public static final GlassStyle BAR = new GlassStyle(6, 18, 0.10, null, false);
+  /** 상단바용입니다. 굴절 없이 블러만 씁니다(그림자·테두리 광택은 GlassSurface가 그립니다). */
+  public static final GlassStyle BAR = new GlassStyle(7, 0, 0, null, false);
 
   /** 명령 팔레트, 모달, 토스트처럼 떠 있는 패널용입니다. */
-  public static final GlassStyle PANEL = new GlassStyle(8, 22, 0.10, null, false);
+  public static final GlassStyle PANEL = new GlassStyle(14, 0, 0, null, false);
 
   /** 알약 모양 버튼·일괄 작업 바용입니다. */
-  public static final GlassStyle PILL = new GlassStyle(6, 22, 0.10, null, false);
+  public static final GlassStyle PILL = new GlassStyle(10, 0, 0, null, false);
 
   /** 블러만 쓰는 가벼운 유리입니다. 느린 환경이나 "유리 효과 줄이기"에서 씁니다. */
   public static final GlassStyle REDUCED = new GlassStyle(8, 0, 0, null, true);

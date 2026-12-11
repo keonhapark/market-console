@@ -17,7 +17,7 @@ public class Button extends JButton {
   private static final int ICON_SIZE = 16;
 
   private final ButtonKind kind;
-  private final String iconName;
+  private String iconName;
 
   /**
    * 글자만 있는 버튼을 만듭니다.
@@ -43,6 +43,19 @@ public class Button extends JButton {
     this.iconName = iconName;
     setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     setFocusPainted(false);
+    restyle();
+  }
+
+  /**
+   * 아이콘을 바꿉니다(예: 재생 ↔ 일시정지).
+   *
+   * @param name Lucide 아이콘 이름(null이면 없음)
+   */
+  public void setIconName(String name) {
+    iconName = name;
+    if (name == null) {
+      setIcon(null);
+    }
     restyle();
   }
 

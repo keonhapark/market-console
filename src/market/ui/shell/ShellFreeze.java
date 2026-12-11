@@ -7,6 +7,7 @@ final class ShellFreeze {
 
   private static boolean routerActive;
   private static boolean sidebarActive;
+  private static boolean scrollActive;
 
   private ShellFreeze() {}
 
@@ -20,13 +21,19 @@ final class ShellFreeze {
     sync();
   }
 
+  static void setScroll(boolean active) {
+    scrollActive = active;
+    sync();
+  }
+
   static void reset() {
     routerActive = false;
     sidebarActive = false;
+    scrollActive = false;
     GlassRenderer.setFrozen(false);
   }
 
   private static void sync() {
-    GlassRenderer.setFrozen(routerActive || sidebarActive);
+    GlassRenderer.setFrozen(routerActive || sidebarActive || scrollActive);
   }
 }
