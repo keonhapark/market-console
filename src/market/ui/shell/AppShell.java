@@ -202,6 +202,15 @@ public final class AppShell {
     topBar.setCommandVisible(paletteFactory != null);
   }
 
+  /**
+   * 상단바 오른쪽에 로그아웃 버튼을 붙입니다.
+   *
+   * @param action 로그아웃 동작(EDT). null이면 버튼을 숨깁니다
+   */
+  public void setLogoutAction(Runnable action) {
+    topBar.setLogout(action);
+  }
+
   /** 명령 팔레트를 엽니다(붙어 있을 때). */
   public void openCommandPalette() {
     commandHook.open();

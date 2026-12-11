@@ -49,14 +49,14 @@ final class GuiLauncher {
     AppShell shell = new AppShell(ctx, registry);
     GlobalErrorHandler.install(shell);
     ShellHooks.connect(ctx, shell);
-    PaletteCommands.install(
-        shell,
-        prefs,
+    Runnable logout =
         () -> {
           ctx.simulator().stop();
           shell.frame().dispose();
           SwingUtilities.invokeLater(() -> loginAndOpen(ctx, prefs));
-        });
+        };
+    PaletteCommands.install(shell, prefs, logout);
+    shell.setLogoutAction(logout);
     shell.open();
   }
 
