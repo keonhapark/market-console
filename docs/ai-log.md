@@ -35,3 +35,13 @@
   - Tx 안에서 서비스를 다시 부르면 교착이 생길 수 있음 → 같은 스레드의 Tx 중첩을 막고 계획에 규칙으로 적음
   - CSV에서 음수가 텍스트(`'-500`)로 바뀌던 문제, CR로 시작하는 값, 실패 시 반쯤 쓴 파일 → 순수 숫자는 그대로 두고, CR도 막고, 임시 파일에 쓴 뒤 옮김
   - 빈 `tools/`·`config/`가 git에 없어 새 worktree에서 `check.sh build`가 조용히 실패하던 문제 → `check.sh`가 없는 디렉터리를 건너뛰게 고침(main)
+
+## 2026-12-11 디자인 세션 D1 (#7)
+- 프롬프트(요지): 계획 D1 시그니처대로 테마·글꼴·아이콘 구현, 제출 용량 때문에 Pretendard 서브셋, material-color-utilities 포함 방식 결정, Lucide 아이콘과 라이선스 기록
+- AI가 작성한 부분: `market.ui.theme`(Theme, ThemeMode, Tokens, Fonts, Icons, DynamicPalette, ColorMath), `res/theme/*.properties`, `scripts/subset-fonts.py`, `scripts/build-mcu-jar.sh`, `ThemeTest`, `ContrastTest`, `docs/ui-components.md`
+- 발생한 에러와 해결:
+  - 계획대로 `SchemeTonalSpot`을 쓰면 seed `#4F46E5`의 라이트 강조색이 `#5A5892`가 되어 ΔE 10 테스트를 통과할 수 없음 → seed 채도를 유지하는 `SchemeFidelity`로 바꾸고 코디네이터에게 확인
+  - material-color-utilities는 공식 Maven 배포본이 없고, 소스를 넣으면 androidx·errorprone 어노테이션과 `-Xlint` 경고, 린트 제외가 필요함 → 고정 커밋을 받아 어노테이션만 지우고 컴파일하는 jar 빌드 스크립트를 만듦
+  - jar 빌드에서 `@CheckReturnValue`가 남아 컴파일 실패 → 지우는 어노테이션 목록에 추가
+  - SIL OFL의 예약 글꼴 이름 조항 때문에 서브셋 글꼴은 Pretendard라는 이름을 쓸 수 없음 → 글꼴 이름을 MarketSans로 바꿈
+- 직접 판단하거나 고친 부분: 배경·글자·상태 색은 seed와 상관없이 시안 A/B 값을 유지하고 강조색 계열만 동적으로 만듦, 라이트에서 흰 글자 대비가 4.5:1 이상이면 시안처럼 흰색을 씀, 기본값은 테마별 seed(라이트 `#4F46E5`, 다크는 시안 B의 `#5EEAD4`)를 따로 두고 사용자가 seed를 고르면 그 seed 하나로 라이트·다크를 만듦(코디네이터 결정), Swing에서 tnum을 켤 수 없어 숫자 전용 글꼴을 따로 만듦, 초성 검색 입력과 전각 숫자 입력이 보이도록 호환 자모와 전각 ASCII를 서브셋에 넣음

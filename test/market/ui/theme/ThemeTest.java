@@ -1,0 +1,98 @@
+package market.ui.theme;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.image.BufferedImage;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.Icon;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import org.junit.jupiter.api.Test;
+
+/** 테마 전환, 기본 seed 색, 글꼴과 아이콘 로딩을 검사합니다. */
+class ThemeTest {
+
+  private static final Color MOCKUP_ACCENT = new Color(0x4F46E5);
+  private static final Color MOCKUP_B_ACCENT = new Color(0x5EEAD4);
+
+  @Test
+  void switchesModeAndNotifies() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED);
+      assertFalse(Theme.isDark());
+      AtomicInteger calls = new AtomicInteger();
+      Runnable remove = Theme.addListener(calls::incrementAndGet);
+      Theme.install(ThemeMode.DARK, Theme.DEFAULT_SEED);
+      assertEquals(1, calls.get());
+      assertTrue(Theme.isDark());
+      assertEquals(ThemeMode.DARK, Theme.mode());
+      remove.run();
+      Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED);
+      assertEquals(1, calls.get(), "해제한 리스너는 다시 호출되지 않습니다");
+      assertFalse(Theme.isDark());
+    });
+  }
+
+  @Test
+  void defaultSeedMatchesMockup() throws Exception {
+    SwingUtilities.invokeAndWait(() -> Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED));
+    double de = ColorMath.deltaE(Theme.tokens().accent(), MOCKUP_ACCENT);
+    assertTrue(de < 10, "ΔE: " + de);
+  }
+
+  @Test
+  void defaultDarkSeedMatchesMockupB() throws Exception {
+    SwingUtilities.invokeAndWait(() -> Theme.install(ThemeMode.DARK, Theme.DEFAULT_SEED));
+    double de = ColorMath.deltaE(Theme.tokens().accent(), MOCKUP_B_ACCENT);
+    assertTrue(de < 10, "ΔE: " + de);
+    SwingUtilities.invokeAndWait(() -> Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED));
+  }
+
+  @Test
+  void accentFlowsIntoFlatLaf() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      Theme.install(ThemeMode.LIGHT, Theme.DEFAULT_SEED);
+      Color focus = UIManager.getColor("Component.accentColor");
+      assertNotNull(focus);
+      assertEquals(Theme.tokens().accent().getRGB(), focus.getRGB());
+    });
+  }
+
+  @Test
+  void fontsLoadKoreanAndTabularDigits() {
+    Font f = Fonts.regular(14);
+    assertEquals(14f, f.getSize2D());
+    assertTrue(f.canDisplayUpTo("마켓 콘솔 ₩12,000 · ← →") < 0, "한글과 기호를 그릴 수 있어야 합니다");
+    Font n = Fonts.numeric(14);
+    BufferedImage img = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+    var fm = img.createGraphics().getFontMetrics(n);
+    assertEquals(fm.charWidth('1'), fm.charWidth('8'), "숫자 폭이 같아야 합니다");
+    assertTrue(Fonts.bold(14).canDisplay('한'));
+    assertTrue(Fonts.semibold(14).canDisplay('한'));
+  }
+
+  @Test
+  void iconsRenderInGivenColor() {
+    Icon icon = Icons.get("package", 24, Color.RED);
+    assertEquals(24, icon.getIconWidth());
+    BufferedImage img = new BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB);
+    var g = img.createGraphics();
+    icon.paintIcon(null, g, 0, 0);
+    g.dispose();
+    boolean red = false;
+    for (int y = 0; y < 24 && !red; y++) {
+      for (int x = 0; x < 24 && !red; x++) {
+        Color c = new Color(img.getRGB(x, y), true);
+        red = c.getAlpha() > 200 && c.getRed() > 200 && c.getGreen() < 50;
+      }
+    }
+    assertTrue(red, "아이콘이 지정한 색으로 그려져야 합니다");
+    assertThrows(IllegalArgumentException.class, () -> Icons.get("no-such-icon", 16));
+  }
+}
