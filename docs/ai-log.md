@@ -45,6 +45,26 @@
   - 새 worktree에 빈 `tools/` 폴더가 없어 `check.sh`의 `find src test tools`가 실패하고 `set -euo pipefail` 때문에 `fmt`가 메시지 없이 종료됨 → 로컬에서 `tools/`를 만들어 진행하고 코디네이터에게 알림(main f188472에서 고쳐짐)
 - 직접 판단하거나 고친 부분: 감쇠비를 감쇠 계수 `2ζ√k`(질량 1)로 바꾸어 적분, 거리 0.0005·속도 0.005 아래면 목표에 붙여 멈춤, 한 번에 처리하는 시간을 0.25초로 제한해 창이 멈췄다 돌아와도 튀지 않게 함, 모션 줄이기에서는 `onFrame(to)`와 `onDone`만 EDT에서 한 번 호출
 
+## 2026-12-11 디자인 세션 D1 (#7)
+- 프롬프트(요지): 계획 D1 시그니처대로 테마·글꼴·아이콘 구현, 제출 용량 때문에 Pretendard 서브셋, material-color-utilities 포함 방식 결정, Lucide 아이콘과 라이선스 기록
+- AI가 작성한 부분: `market.ui.theme`(Theme, ThemeMode, Tokens, Fonts, Icons, DynamicPalette, ColorMath), `res/theme/*.properties`, `scripts/subset-fonts.py`, `scripts/build-mcu-jar.sh`, `ThemeTest`, `ContrastTest`, `docs/ui-components.md`
+- 발생한 에러와 해결:
+  - 계획대로 `SchemeTonalSpot`을 쓰면 seed `#4F46E5`의 라이트 강조색이 `#5A5892`가 되어 ΔE 10 테스트를 통과할 수 없음 → seed 채도를 유지하는 `SchemeFidelity`로 바꾸고 코디네이터에게 확인
+  - material-color-utilities는 공식 Maven 배포본이 없고, 소스를 넣으면 androidx·errorprone 어노테이션과 `-Xlint` 경고, 린트 제외가 필요함 → 고정 커밋을 받아 어노테이션만 지우고 컴파일하는 jar 빌드 스크립트를 만듦
+  - jar 빌드에서 `@CheckReturnValue`가 남아 컴파일 실패 → 지우는 어노테이션 목록에 추가
+  - SIL OFL의 예약 글꼴 이름 조항 때문에 서브셋 글꼴은 Pretendard라는 이름을 쓸 수 없음 → 글꼴 이름을 MarketSans로 바꿈
+- 직접 판단하거나 고친 부분: 배경·글자·상태 색은 seed와 상관없이 시안 A/B 값을 유지하고 강조색 계열만 동적으로 만듦, 라이트에서 흰 글자 대비가 4.5:1 이상이면 시안처럼 흰색을 씀, seed 하나(`#4F46E5`)로 라이트·다크를 모두 만듦(사용자 결정: 두 테마의 포인트 색을 맞춤). 다크 primary(톤 80, `#C3C0FF`)는 채도 35로 탁해 보여 같은 팔레트의 톤 65(`#9492FF`, 채도 56, 다크 표면 대비 6.8:1)를 다크 강조색으로 씀, Swing에서 tnum을 켤 수 없어 숫자 전용 글꼴을 따로 만듦, 초성 검색 입력과 전각 숫자 입력이 보이도록 호환 자모와 전각 ASCII를 서브셋에 넣음
+- 포인트 색 변경(사용자 요청: 적당히 진한 파스텔 파랑): 예시 범위 `#4A7FD6`~`#5B8DEF`는 흰 글자 대비가 3.2~3.96:1이라 AA를 넘지 못해, 같은 색상각(266°)·채도(52)에서 한 단계 진한 `#3D6FC4`(흰 글자 4.92:1, 라이트 배경 4.59:1)를 고름. 다크 강조색은 톤 65 `#6E9DF5`(다크 표면 6.79:1)
+- QA 차단 해소(서브셋 밖 글자): `Font.createFont`로 읽은 글꼴에는 대체 글꼴이 없어, 2,350자 밖 한글(똠·햏·뷁)과 €·中이 네모로 보임 → 등록한 이름으로 FlatLaf `FontUtils.getCompositeFont`를 불러 시스템 대체 글꼴이 붙은 합성 글꼴을 씀
+  - 리눅스에서는 "MarketSans Bold"를 전체 이름으로 찾지 못해 Bold만 대체 글꼴이 빠짐(데스크탑 WSL에서 €로 확인) → 패밀리+굵게로도 찾고, 찾은 글꼴 이름이 원래와 같을 때만 씀
+  - 맥 JDK는 기본 Dialog 글꼴이 합성 글꼴이 아니라서, 직접 읽은 글꼴에 대체 글꼴을 붙이지 않음(오프스크린 렌더링으로도 네모 확인) → 테스트는 "시스템이 그릴 수 있는 글자는 앱 글꼴도 그린다"를 윈도우·리눅스에서 확인하고 맥에서는 건너뜀. 맥은 개발 기기에만 해당
+
+## 2026-12-11 디자인 세션 D0 (#6)
+- 프롬프트(요지): 시안 캔버스에 주요 화면 시안(상품, 주문, 새 주문, 시뮬레이터, 고객 등급, 재고 예측, 로그인, 명령 팔레트, 사이드바 접힘, 다크 대시보드)을 라이트 기준 1440폭 아트보드로 추가하고 워커 이슈에 링크 댓글 달기
+- AI가 작성한 부분: 아트보드 10장(HTML), 이슈 #6·#12~#16 댓글
+- 발생한 에러와 해결: 헤드리스 Chrome으로 그려 확인했을 때 주문·고객 등급 표가 좁고 시뮬레이터 조작 패널이 늘어나 있음 → 열 폭과 배치를 고침. 시안 A의 주문 #312 합계가 상세 합과 맞지 않음 → 상세 합(₩141,000)으로 맞춤
+- 직접 판단하거나 고친 부분: 기존 아트보드(A, B, C)는 건드리지 않고 새 파일만 추가, 위험 등급 표기를 긴급·주의·여유·판매 없음으로 정함, 캔버스는 Google Fonts만 쓸 수 있어 시안 A의 글꼴(IBM Plex Sans KR, Inter)을 유지
+
 ## 2026-12-11 코디네이터 세션 C3 (#3)
 - 프롬프트(요지): 계획 Task C3대로 7개 테이블 스키마와 기존 products 마이그레이션, 여러 번 실행해도 같은 결과
 - AI가 작성한 부분: `res/schema.sql`(= `sql/schema.sql`), `SchemaInitializer`, 테스트 7개
@@ -69,6 +89,16 @@
   - C2 코드에서 PMD 6건(`AvoidCatchingGenericException` 등) → 코디네이터 승인을 받아 의도한 코드에 `// NOPMD: <이유>`를 붙이고, 메서드 하나짜리 인터페이스마다 나오는 `ImplicitFunctionalInterface`는 규칙에서 뺌
   - google-java-format이 한글 Javadoc을 다시 접어 `./check.sh lint`가 서식 오류를 냄 → `./check.sh fmt`로 맞춤
 - 직접 판단하거나 고친 부분: 윈도우·macOS MySQL은 `shogo82148/actions-setup-mysql`(세 OS 모두 8.0.46 바이너리 제공)로 설치를 시도하고, 설치나 접속 확인이 실패할 때만 `MARKET_SKIP_DB_TESTS=1`로 DB 테스트를 건너뛰게 함. ArchUnit 검사에서 테스트 클래스(`out/test`)는 제외함. PMD에서 Swing 관용구와 겹치는 규칙(`ConstructorCallsOverridableMethod`, `AccessorMethodGeneration` 등)과 다른 도구가 이미 검사하는 규칙(`SystemPrintln`, `MissingSerialVersionUID`)을 뺌
+
+## 2026-12-11 디자인 세션 D3 (#9)
+- 프롬프트(요지): 승인된 실험 데모(GlassSpike)의 리퀴드 글래스 알고리즘을 계획 D3 시그니처로 옮기고, 절반 해상도 블러·변위 맵 캐시·dirty 아닐 때 재사용을 넣기
+- AI가 작성한 부분: `market.ui.glass`(Backdrop, GlassStyle, GlassRenderer, GlassSurface, DisplacementMap, FastBlur), `GlassRendererTest` 5개 테스트, 측정용 임시 프로그램(저장소 밖)
+- 발생한 에러와 해결:
+  - `edgeIsDisplaced`가 20px 줄무늬에서 실패함. 변위가 줄무늬 경계를 거의 넘지 않는 배치 문제였음 → 10px 줄무늬, 가장자리 19px 구간으로 바꿈(굴절이 없으면 0개가 달라져 여전히 실패하는 테스트임)
+  - `GlassSurface` 생성자의 `setOpaque`가 `-Xlint:this-escape` 경고로 빌드 실패 → 하위 클래스 상태를 읽지 않음을 주석으로 적고 생성자에만 경고를 끔
+  - 첫 측정(2배, 헤드리스)에서 패널 640×380이 25ms, 캐시된 그리기도 9ms → 채도 보정을 절반 해상도 캡처에 한 번만 하고, 샘플 좌표를 행·열 인덱스로 미리 계산하고, 틴트·광택·테두리를 이미지로 캐시해 다시 그릴 때만 유리 버퍼에 얹고, 이미지를 장치 좌표로 1:1 블릿하게 바꿔 15ms·4ms로 줄임
+  - main(Q1)의 PMD 규칙에 D1 `Icons`(UseProperClassLoader), D2 `SpringSpec`(LogicInversion)이 걸림 → 각 브랜치에서 고침
+- 직접 판단하거나 고친 부분: 틴트·광택·테두리·그림자는 렌더러가 아니라 `GlassSurface`가 맡게 나눔(테스트가 순수 굴절 결과를 비교할 수 있도록), 라이트 틴트 알파를 120에서 70으로 낮춤(유리 뒤가 비치도록), 전역 "유리 효과 줄이기" 스위치를 W5 설정 화면용으로 둠
 
 ## 2026-12-11 코디네이터 세션 C4 (#4)
 - 프롬프트(요지): 계획 Task C4대로 고정 씨앗의 가상 데이터 생성기, NOW() 기준 상대 날짜, 기존 상품 보존, 다시 만들기
