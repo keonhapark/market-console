@@ -111,3 +111,14 @@
   - 기본 로케일이 독일어면 금액 칸에 "12.000"이 들어가 12원으로 읽힘 → 모든 숫자 형식에 `Locale.KOREA` 지정
   - 창이 닫힌 뒤 `Ui.async` 오류 토스트가 보이지 않는 패널에 붙음 → 보이는 호스트·창을 먼저 찾고 기본 호스트는 약한 참조로 보관. 실패 뒤 정리용 `Ui.async(work, onSuccess, onFailure)` 추가
   - 일괄 작업 바 유리가 스크롤 뒤 갱신되지 않고 마지막 행을 가림, 표 칸 배지·런웨이 막대 툴팁이 사라짐, 테마 전환 뒤 일부 글자색이 남음, 토글·배지가 화면 읽기 프로그램에 노출되지 않음 → 각각 고침
+
+## 2026-12-11 디자인 세션 D5 (#11)
+- 프롬프트(요지): 계획 D5 시그니처(`Page`, `NavGroup`, `PageRegistry`, `Pages.registerAll`, `AppShell(ctx, registry)`의 open·navigate·frame·setCommandPalette·setLiveIndicator, `GlobalErrorHandler.install`)를 그대로 지키며 앱 셸과 대시보드 배치를 만들기
+- AI가 작성한 부분: `market.ui.shell`(AppShell, Sidebar, TopBar, Router, Page, NavGroup, PageRegistry, AmbientBackground, GlobalErrorHandler, CommandHook), `market.ui.pages.Pages`, `DashboardPage`(배치만), 테스트 4개 클래스, 스냅숏 3장
+- 발생한 에러와 해결:
+  - CI(우분투)는 화면이 없어 `JFrame`을 만들면 `HeadlessException` → 창을 처음 필요할 때 만들도록 하고, 셸의 배치·전환·오류 토스트는 창 없이 시험하게 함. 로컬에서도 `-Djava.awt.headless=true`로 돌려 확인
+  - 화면이 없는 환경에서 `Toolkit.getMenuShortcutKeyMaskEx()`가 `HeadlessException`을 던짐 → 그때는 Ctrl을 씀
+  - 상단바 단추의 "⌘K"가 깨져 보임. 줄인 글꼴(MarketSans)에 ⌘ 글리프가 없기 때문 → command 아이콘 옆에 K만 씀
+  - 일반 `JComponent`는 `getAccessibleContext()`가 null이라 사이드바·LIVE 표시에 읽기 이름을 넣다 NPE가 날 수 있었음 → 각각 접근성 객체를 만들어 돌려줌
+  - PMD `UseLocaleWithCaseConversions`(운영체제 이름 소문자 변환) → `Locale.ROOT` 지정
+- 직접 판단하거나 고친 부분: 사용자가 직접 접은 사이드바는 창을 넓혀도 펼치지 않음. 같은 오류 문구가 짧은 시간에 반복되면 토스트를 한 번만 띄움. 명령 팔레트는 W5가 붙이므로 팩토리가 없을 때는 상단바 단추를 숨김
