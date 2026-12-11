@@ -79,7 +79,7 @@ public final class ForecastPage implements Page {
     view.putClientProperty(AppShell.FILL_VIEWPORT, true);
     view.add(header(), BorderLayout.NORTH);
     table.setRowKey(StockForecast::productId);
-    table.setEmptyState(new EmptyState("package-search", "보여 줄 상품이 없습니다", "다른 위험도를 골라 보세요"));
+    table.setEmptyState(new EmptyState("package-search", "보여 줄 상품이 없습니다", "등록된 상품이 없거나 이 위험도에 해당하는 상품이 없습니다"));
     table.addBulkAction(
         "선택 항목 입고 예정 등록", rows -> StockInRegistration.confirmAndPlan(view, ctx, rows, null));
     Card tableCard = new Card();
@@ -130,7 +130,7 @@ public final class ForecastPage implements Page {
     JLabel l =
         new JLabel(
             "<html>일평균은 최근 14일과 오늘 지금까지의 판매(취소 제외)를 기간 길이로 나눈 값입니다. 추천 수량은 일평균 × (리드타임 + 14일) +"
-                + " 안전재고 − 재고 − 입고 예정이며, 0보다 작으면 0입니다.</html>");
+                + " 안전재고 - 재고 - 입고 예정이며, 0보다 작으면 0입니다.</html>");
     l.setFont(Fonts.regular(12));
     l.setForeground(Theme.tokens().textMuted());
     return l;
