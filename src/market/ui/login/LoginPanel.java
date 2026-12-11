@@ -135,7 +135,7 @@ public final class LoginPanel extends JPanel implements Backdrop {
         }) {
       c.setAlignmentX(LEFT_ALIGNMENT);
       p.add(c);
-      p.add(Box.createVerticalStrut(c == title ? 4 : 12));
+      p.add(Box.createVerticalStrut(title.equals(c) ? 4 : 12));
     }
     return p;
   }
