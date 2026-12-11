@@ -1,6 +1,10 @@
 package market.app;
 
 import market.config.DbConfig;
+import market.dao.CategoryDao;
+import market.dao.ProductDao;
+import market.dao.jdbc.JdbcCategoryDao;
+import market.dao.jdbc.JdbcProductDao;
 import market.db.ConnectionProvider;
 import market.db.DriverManagerConnectionProvider;
 import market.db.Tx;
@@ -17,6 +21,9 @@ import market.service.SegmentService;
 import market.service.SimulatorService;
 import market.service.StatsService;
 import market.service.StockInService;
+import market.service.impl.CategoryServiceImpl;
+import market.service.impl.ProductServiceImpl;
+import market.service.impl.StatsServiceImpl;
 import market.util.Clock;
 
 /**
@@ -63,9 +70,11 @@ public final class AppContext {
     this.clock = clock;
     this.tx = new Tx(connections);
     // W1: 상품·카테고리·통계
-    this.products = Placeholder.of(ProductService.class);
-    this.categories = Placeholder.of(CategoryService.class);
-    this.stats = Placeholder.of(StatsService.class);
+    ProductDao productDao = new JdbcProductDao(clock);
+    CategoryDao categoryDao = new JdbcCategoryDao(clock);
+    this.products = new ProductServiceImpl(tx, productDao, categoryDao, events);
+    this.categories = new CategoryServiceImpl(tx, categoryDao, events);
+    this.stats = new StatsServiceImpl(tx, productDao);
     // W3: 고객·등급
     this.customers = Placeholder.of(CustomerService.class);
     this.segments = Placeholder.of(SegmentService.class);
