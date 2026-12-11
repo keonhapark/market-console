@@ -39,6 +39,11 @@ class LoginPanelTest {
     }
 
     @Override
+    public void changePassword(String username, char[] current, char[] next) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void ensureDefaultAdmin() {
       preparedOnEdt = SwingUtilities.isEventDispatchThread();
       prepared++;

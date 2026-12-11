@@ -1,10 +1,22 @@
 package market.ui.pages.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import market.app.Preferences;
+import market.domain.Admin;
+import market.service.AuthService;
+import market.ui.components.FormDialog;
 import market.ui.glass.GlassSurface;
 import market.ui.motion.Animator;
 import market.ui.shell.NavGroup;
@@ -19,12 +31,99 @@ class SettingsPageTest {
   private java.util.prefs.Preferences node;
   private Preferences prefs;
   private SettingsPage page;
+  private final List<String> changed = new CopyOnWriteArrayList<>();
+  private final AtomicInteger reseeded = new AtomicInteger();
+
+  private final AuthService auth =
+      new AuthService() {
+        @Override
+        public Admin login(String username, char[] password) {
+          throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void createAdmin(String username, char[] password) {
+          throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void changePassword(String username, char[] current, char[] next) {
+          changed.add(username + ":" + new String(current) + ":" + new String(next));
+        }
+
+        @Override
+        public void ensureDefaultAdmin() {
+          throw new UnsupportedOperationException();
+        }
+      };
+
+  private static void await(BooleanSupplier condition) throws Exception {
+    long deadline = System.nanoTime() + 5_000_000_000L;
+    while (System.nanoTime() < deadline) {
+      AtomicBoolean ok = new AtomicBoolean();
+      SwingUtilities.invokeAndWait(() -> ok.set(condition.getAsBoolean()));
+      if (ok.get()) {
+        return;
+      }
+      Thread.sleep(20);
+    }
+    fail("조건이 5초 안에 참이 되지 않았습니다");
+  }
+
+  private static void type(FormDialog<Void> form, String name, String value) {
+    ((JTextField) form.field(name).orElseThrow().input()).setText(value);
+  }
+
+  @Test
+  void passwordFormSendsValues() throws Exception {
+    AtomicReference<FormDialog<Void>> form = new AtomicReference<>();
+    SwingUtilities.invokeAndWait(() -> {
+      form.set(page.passwordForm());
+      type(form.get(), "username", "admin");
+      type(form.get(), "current", "old-pass-1");
+      type(form.get(), "password", "new-pass-2");
+      type(form.get(), "confirm", "new-pass-2");
+      form.get().submit();
+    });
+    await(() -> form.get().wasSaved());
+    assertEquals(List.of("admin:old-pass-1:new-pass-2"), changed);
+  }
+
+  @Test
+  void passwordFormRejectsMismatch() throws Exception {
+    AtomicReference<FormDialog<Void>> form = new AtomicReference<>();
+    SwingUtilities.invokeAndWait(() -> {
+      form.set(page.passwordForm());
+      type(form.get(), "username", "admin");
+      type(form.get(), "current", "old-pass-1");
+      type(form.get(), "password", "new-pass-2");
+      type(form.get(), "confirm", "different-3");
+      form.get().submit();
+    });
+    await(() -> form.get().field("confirm").orElseThrow().error() != null);
+    assertTrue(changed.isEmpty());
+  }
+
+  @Test
+  void reseedRunsOffEdtAndReenablesButton() throws Exception {
+    SwingUtilities.invokeAndWait(() -> page.runReseed());
+    await(() -> page.reseedButton().isEnabled());
+    assertEquals(1, reseeded.get());
+  }
 
   @BeforeEach
   void setUp() throws Exception {
     node = java.util.prefs.Preferences.userRoot().node("market-console-test/" + System.nanoTime());
     prefs = new Preferences(node);
-    SwingUtilities.invokeAndWait(() -> page = new SettingsPage(prefs));
+    SwingUtilities.invokeAndWait(() ->
+        page =
+            new SettingsPage(
+                prefs,
+                auth,
+                () -> {
+                  assertFalse(SwingUtilities.isEventDispatchThread());
+                  reseeded.incrementAndGet();
+                }));
   }
 
   @AfterEach

@@ -75,7 +75,7 @@ public final class CommandPalette extends JPanel {
 
     field.putClientProperty("JTextField.placeholderText", "명령, 상품, 고객, #주문번호 검색");
     field.putClientProperty("JTextField.leadingIcon", Icons.get("search", 16));
-    field.putClientProperty("JComponent.minimumHeight", 40);
+    field.putClientProperty("JComponent.minimumHeight", 38);
     field.setFont(Fonts.regular(15));
     field.getAccessibleContext().setAccessibleName("명령 팔레트 검색");
 
@@ -273,6 +273,23 @@ public final class CommandPalette extends JPanel {
     return status;
   }
 
+  /** 렌더러용 패널입니다. 창에 붙지 않은 상태(스냅샷 렌더링)에서도 자식이 배치되도록 크기가 정해질 때 바로 배치합니다. */
+  private static final class Cell extends JPanel {
+    private static final long serialVersionUID = 1L;
+
+    Cell() {
+      super(new BorderLayout());
+    }
+
+    @Override
+    public void validate() {
+      doLayout();
+      for (Component c : getComponents()) {
+        c.validate();
+      }
+    }
+  }
+
   /** 결과 한 줄. 그룹이 바뀌는 첫 줄 위에는 그룹 제목을 그리고, 고른 줄 오른쪽에는 실행 키를 보여 줍니다. */
   private final class Row implements ListCellRenderer<PaletteItem> {
     @Override
@@ -283,7 +300,7 @@ public final class CommandPalette extends JPanel {
         boolean selected,
         boolean focus) {
       Tokens t = Theme.tokens();
-      JPanel cell = new JPanel(new BorderLayout());
+      JPanel cell = new Cell();
       cell.setOpaque(false);
       if (index == 0 || model.get(index - 1).group() != item.group()) {
         JLabel group = new JLabel(item.group().label());
@@ -292,7 +309,8 @@ public final class CommandPalette extends JPanel {
         group.setBorder(BorderFactory.createEmptyBorder(8, 10, 4, 10));
         cell.add(group, BorderLayout.NORTH);
       }
-      JPanel row = new JPanel(new BorderLayout(10, 0));
+      JPanel row = new Cell();
+      row.setLayout(new BorderLayout(10, 0));
       row.setOpaque(selected);
       row.setBackground(t.accentSoft());
       row.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 10));

@@ -230,6 +230,85 @@ class AuthServiceTest {
   }
 
   @Test
+  void changePasswordSuccess() {
+    auth.changePassword("admin", "correct-pw1".toCharArray(), "brand-new-pw2".toCharArray());
+    assertEquals("admin", auth.login("admin", "brand-new-pw2".toCharArray()).username());
+    assertThrows(AuthException.class, () -> auth.login("admin", "correct-pw1".toCharArray()));
+  }
+
+  @Test
+  void changePasswordWrongCurrentCountsTowardLock() {
+    for (int i = 0; i < 5; i++) {
+      AuthException e =
+          assertThrows(
+              AuthException.class,
+              () ->
+                  auth.changePassword(
+                      "admin", "wrong".toCharArray(), "brand-new-pw2".toCharArray()));
+      assertEquals(i < 4 ? 0 : 30, e.lockedSeconds());
+    }
+    AuthException e =
+        assertThrows(AuthException.class, () -> auth.login("admin", "correct-pw1".toCharArray()));
+    assertTrue(e.lockedSeconds() > 0);
+  }
+
+  @Test
+  void changePasswordWhileLockedIsRejected() {
+    failTimes(5);
+    AuthException e =
+        assertThrows(
+            AuthException.class,
+            () ->
+                auth.changePassword(
+                    "admin", "correct-pw1".toCharArray(), "brand-new-pw2".toCharArray()));
+    assertTrue(e.lockedSeconds() > 0);
+  }
+
+  @Test
+  void changePasswordRejectsShortNewWithoutChanging() {
+    ValidationException e =
+        assertThrows(
+            ValidationException.class,
+            () -> auth.changePassword("admin", "correct-pw1".toCharArray(), "short".toCharArray()));
+    assertEquals("password", e.field());
+    assertEquals("admin", auth.login("admin", "correct-pw1".toCharArray()).username());
+  }
+
+  @Test
+  void changePasswordEmptyCurrent() {
+    ValidationException e =
+        assertThrows(
+            ValidationException.class,
+            () -> auth.changePassword("admin", new char[0], "brand-new-pw2".toCharArray()));
+    assertEquals("current", e.field());
+  }
+
+  @Test
+  void changePasswordUnknownUserSameMessage() {
+    AuthException e =
+        assertThrows(
+            AuthException.class,
+            () ->
+                auth.changePassword(
+                    "nobody", "correct-pw1".toCharArray(), "brand-new-pw2".toCharArray()));
+    assertEquals(GENERIC, e.getMessage());
+  }
+
+  @Test
+  void changePasswordZeroesBothArrays() {
+    char[] current = "wrong".toCharArray();
+    char[] next = "brand-new-pw2".toCharArray();
+    assertThrows(AuthException.class, () -> auth.changePassword("admin", current, next));
+    assertArrayEquals(new char[current.length], current);
+    assertArrayEquals(new char[next.length], next);
+    char[] ok = "correct-pw1".toCharArray();
+    char[] fresh = "brand-new-pw2".toCharArray();
+    auth.changePassword("admin", ok, fresh);
+    assertArrayEquals(new char[ok.length], ok);
+    assertArrayEquals(new char[fresh.length], fresh);
+  }
+
+  @Test
   void unknownUserIsAlsoLocked() {
     for (int i = 0; i < 5; i++) {
       assertThrows(AuthException.class, () -> auth.login("ghost", "x".toCharArray()));

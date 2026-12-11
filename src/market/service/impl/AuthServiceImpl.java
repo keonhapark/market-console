@@ -13,6 +13,7 @@ import market.db.Tx;
 import market.domain.Admin;
 import market.error.AuthException;
 import market.error.ConflictException;
+import market.error.NotFoundException;
 import market.error.ValidationException;
 import market.service.AuthService;
 import market.util.Clock;
@@ -89,32 +90,61 @@ public final class AuthServiceImpl implements AuthService {
   public Admin login(String username, char[] password) {
     try {
       String name = requireUsername(username);
-      if (password == null || password.length == 0) {
-        throw new ValidationException("password", "비밀번호를 입력해 주세요");
-      }
-      Optional<Admin> found = tx.read(c -> admins.findByUsername(c, name));
-      // DB 정렬 규칙(utf8mb4_0900_ai_ci)은 대소문자·악센트·전각·결합 문자가 달라도 같은 아이디로 봅니다.
-      // 입력 그대로를 키로 쓰면 "ádmin" 같은 변형으로 잠금을 우회할 수 있으므로, 계정이 있으면 DB의 정규 아이디를 키로 씁니다.
-      // 조회는 해시 계산보다 훨씬 싸서 응답 시간 차이는 생기지 않습니다.
-      String key = found.map(Admin::username).orElse(name).toLowerCase(Locale.ROOT);
-      checkLock(key);
-      boolean ok;
-      if (found.isPresent()) {
-        ok = hasher.matches(password, found.get().salt(), found.get().passwordHash());
-      } else {
-        // 없는 아이디도 해시를 한 번 계산해 응답 시간을 맞춥니다. 결과는 쓰지 않습니다.
-        hasher.hash(password, dummySalt);
-        ok = false;
-      }
-      if (!ok) {
-        throw recordFailure(key);
-      }
-      synchronized (attempts) {
-        attempts.remove(key);
-      }
-      return found.get();
+      requirePresent("password", password);
+      return authenticate(name, password);
     } finally {
       wipe(password);
+    }
+  }
+
+  @Override
+  public void changePassword(String username, char[] current, char[] next) {
+    try {
+      String name = requireUsername(username);
+      requirePresent("current", current);
+      // 새 비밀번호를 먼저 검사해, 형식 오류가 로그인 실패로 세이지 않게 합니다.
+      requireNewPassword(next);
+      Admin admin = authenticate(name, current);
+      byte[] salt = hasher.salt();
+      byte[] hash = hasher.hash(next, salt);
+      boolean updated = tx.write(c -> admins.updatePassword(c, admin.id(), hash, salt));
+      if (!updated) {
+        throw new NotFoundException("관리자", admin.id());
+      }
+    } finally {
+      wipe(current);
+      wipe(next);
+    }
+  }
+
+  /** 잠금을 확인하고 비밀번호를 검증합니다. 실패는 세고 성공하면 실패 기록을 지웁니다. 배열은 호출자가 지웁니다. */
+  private Admin authenticate(String name, char[] password) {
+    Optional<Admin> found = tx.read(c -> admins.findByUsername(c, name));
+    // DB 정렬 규칙(utf8mb4_0900_ai_ci)은 대소문자·악센트·전각·결합 문자가 달라도 같은 아이디로 봅니다.
+    // 입력 그대로를 키로 쓰면 "ádmin" 같은 변형으로 잠금을 우회할 수 있으므로, 계정이 있으면 DB의 정규 아이디를 키로 씁니다.
+    // 조회는 해시 계산보다 훨씬 싸서 응답 시간 차이는 생기지 않습니다.
+    String key = found.map(Admin::username).orElse(name).toLowerCase(Locale.ROOT);
+    checkLock(key);
+    boolean ok;
+    if (found.isPresent()) {
+      ok = hasher.matches(password, found.get().salt(), found.get().passwordHash());
+    } else {
+      // 없는 아이디도 해시를 한 번 계산해 응답 시간을 맞춥니다. 결과는 쓰지 않습니다.
+      hasher.hash(password, dummySalt);
+      ok = false;
+    }
+    if (!ok) {
+      throw recordFailure(key);
+    }
+    synchronized (attempts) {
+      attempts.remove(key);
+    }
+    return found.get();
+  }
+
+  private static void requirePresent(String field, char[] password) {
+    if (password == null || password.length == 0) {
+      throw new ValidationException(field, "비밀번호를 입력해 주세요");
     }
   }
 

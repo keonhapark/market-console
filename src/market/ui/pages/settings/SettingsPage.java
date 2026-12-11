@@ -9,6 +9,7 @@ import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -19,11 +20,20 @@ import javax.swing.JColorChooser;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
+import javax.swing.JTextField;
 import market.app.Preferences;
+import market.error.ValidationException;
+import market.service.AuthService;
 import market.ui.components.Button;
 import market.ui.components.ButtonKind;
 import market.ui.components.Card;
+import market.ui.components.ConfirmDialog;
+import market.ui.components.FormDialog;
+import market.ui.components.FormField;
 import market.ui.components.SegmentedControl;
+import market.ui.components.Toast;
+import market.ui.components.Ui;
 import market.ui.shell.NavGroup;
 import market.ui.shell.Page;
 import market.ui.theme.Theme;
@@ -40,7 +50,11 @@ public final class SettingsPage implements Page {
   private static final int GAP = 20;
 
   private final Preferences prefs;
-  private final JPanel view = new JPanel();
+  private final AuthService auth;
+  private final Runnable reseed;
+  private final JButton reseedButton = new Button("가상 데이터 다시 만들기", "refresh-cw", ButtonKind.DANGER);
+  private final JPanel view = new JPanel(new BorderLayout());
+  private final JPanel cards = column();
   private final SegmentedControl mode = new SegmentedControl("라이트", "다크", "시스템");
   private final JCheckBox reduceGlass = new JCheckBox("유리 효과 줄이기");
   private final JCheckBox reduceMotion = new JCheckBox("모션 줄이기");
@@ -51,13 +65,20 @@ public final class SettingsPage implements Page {
    * 설정 화면을 만듭니다.
    *
    * @param prefs 사용자 설정
+   * @param auth 비밀번호 변경에 쓰는 인증 서비스
+   * @param reseed 가상 데이터를 다시 만드는 작업(백그라운드에서 부릅니다)
    */
-  public SettingsPage(Preferences prefs) {
+  public SettingsPage(Preferences prefs, AuthService auth, Runnable reseed) {
     this.prefs = prefs;
+    this.auth = auth;
+    this.reseed = reseed;
     view.setOpaque(false);
-    view.setLayout(new BoxLayout(view, BoxLayout.Y_AXIS));
+    // 카드는 내용 높이만 차지하도록 위쪽에 붙입니다.
+    view.add(cards, BorderLayout.NORTH);
     addCard(appearanceCard());
     addCard(effectsCard());
+    addCard(dataCard());
+    addCard(accountCard());
     sync();
     mode.onChange(i -> chooseMode(MODES[i]));
     reduceGlass.addActionListener(e -> {
@@ -73,8 +94,8 @@ public final class SettingsPage implements Page {
 
   private void addCard(Card card) {
     card.setAlignmentX(JComponent.LEFT_ALIGNMENT);
-    view.add(card);
-    view.add(Box.createVerticalStrut(GAP));
+    cards.add(card);
+    cards.add(Box.createVerticalStrut(GAP));
   }
 
   private Card appearanceCard() {
@@ -108,6 +129,95 @@ public final class SettingsPage implements Page {
     }
     card.add(body, BorderLayout.CENTER);
     return card;
+  }
+
+  private Card dataCard() {
+    Card card = new Card("데이터");
+    reseedButton.addActionListener(e -> confirmReseed());
+    card.add(buttonLine("주문·고객·입고 기록을 지우고 가상 데이터를 새로 만듭니다", reseedButton), BorderLayout.CENTER);
+    return card;
+  }
+
+  private Card accountCard() {
+    Card card = new Card("관리자 계정");
+    JButton change = new Button("비밀번호 변경", "lock", ButtonKind.SECONDARY);
+    change.addActionListener(e -> changePassword());
+    card.add(buttonLine("처음 받은 초기 비밀번호는 바꿔 두는 것이 안전합니다", change), BorderLayout.CENTER);
+    return card;
+  }
+
+  private static JPanel buttonLine(String description, JButton button) {
+    JPanel line = new JPanel(new BorderLayout(12, 0));
+    line.setOpaque(false);
+    JLabel text = new JLabel(description);
+    text.setForeground(Theme.tokens().textMuted());
+    line.add(text, BorderLayout.CENTER);
+    line.add(button, BorderLayout.EAST);
+    return line;
+  }
+
+  private void confirmReseed() {
+    if (ConfirmDialog.confirm(
+        view, "가상 데이터 다시 만들기", "지금의 주문·고객·입고 기록과 가상 상품이 지워집니다. 직접 등록한 상품은 남습니다.", "다시 만들기", true)) {
+      runReseed();
+    }
+  }
+
+  /** 확인을 받은 뒤 백그라운드에서 다시 만듭니다. 끝날 때까지 버튼을 잠급니다. */
+  void runReseed() {
+    reseedButton.setEnabled(false);
+    Ui.async(
+        () -> {
+          reseed.run();
+          return "가상 데이터를 다시 만들었습니다";
+        },
+        message -> {
+          reseedButton.setEnabled(true);
+          Toast.success(view, message);
+        },
+        error -> reseedButton.setEnabled(true));
+  }
+
+  private void changePassword() {
+    FormDialog<Void> form = passwordForm();
+    form.showDialog(view);
+    if (form.wasSaved()) {
+      Toast.success(view, "비밀번호를 바꿨습니다");
+    }
+  }
+
+  /** 비밀번호 변경 폼을 만듭니다. 입력한 비밀번호 배열은 서비스가 지웁니다. */
+  FormDialog<Void> passwordForm() {
+    JTextField username = new JTextField(20);
+    JPasswordField current = new JPasswordField(20);
+    JPasswordField next = new JPasswordField(20);
+    JPasswordField again = new JPasswordField(20);
+    FormDialog<Void> form =
+        new FormDialog<>(
+            "비밀번호 변경",
+            "변경",
+            f -> {
+              char[] newPassword = next.getPassword();
+              char[] repeated = again.getPassword();
+              boolean same = Arrays.equals(newPassword, repeated);
+              Arrays.fill(repeated, '\0');
+              if (!same) {
+                Arrays.fill(newPassword, '\0');
+                throw new ValidationException("confirm", "새 비밀번호가 서로 다릅니다");
+              }
+              auth.changePassword(username.getText(), current.getPassword(), newPassword);
+              return null;
+            });
+    form.add(new FormField("username", "아이디", username));
+    form.add(new FormField("current", "현재 비밀번호", current));
+    form.add(new FormField("password", "새 비밀번호(8자 이상)", next));
+    form.add(new FormField("confirm", "새 비밀번호 확인", again));
+    return form;
+  }
+
+  /** 다시 만들기 버튼입니다(테스트용). */
+  JButton reseedButton() {
+    return reseedButton;
   }
 
   private static JPanel column() {

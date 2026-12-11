@@ -19,6 +19,6 @@ public final class Pages {
    */
   public static void registerAll(PageRegistry r, AppContext ctx) {
     r.register(new DashboardPage(ctx));
-    r.register(new SettingsPage(new Preferences()));
+    r.register(new SettingsPage(new Preferences(), ctx.auth(), ctx::reseedDemoData));
   }
 }
