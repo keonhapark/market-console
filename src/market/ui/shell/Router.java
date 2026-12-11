@@ -104,6 +104,24 @@ public final class Router {
     }
   }
 
+  /**
+   * 인자를 받는 화면의 {@link Page#onArgument}에 먼저 넘기고 화면을 바꿉니다. 이미 그 화면이면 onArgument만 불립니다.
+   *
+   * @param pageId 화면 id
+   * @param arg 넘길 값(null이면 onArgument를 부르지 않음)
+   * @throws IllegalArgumentException 등록되지 않은 id면
+   */
+  public void navigate(String pageId, Object arg) {
+    Page next =
+        registry
+            .find(pageId)
+            .orElseThrow(() -> new IllegalArgumentException("등록되지 않은 화면입니다: " + pageId));
+    if (arg != null) {
+      runPageCallback(() -> next.onArgument(arg));
+    }
+    navigate(pageId);
+  }
+
   /** 지금 화면을 여는 중 예외가 났으면 true입니다. 이때는 같은 id로 navigate하면 다시 시도합니다. */
   public boolean currentFailed() {
     return currentFailed;
